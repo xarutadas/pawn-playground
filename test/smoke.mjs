@@ -6,6 +6,7 @@ import { examples } from '../web/examples.js';
 import { parseSources, evalExpr } from '../web/tdparse.js';
 import { parseProgram, expand, playerDims } from '../web/vars.js';
 import { analyze } from '../web/hints.js';
+import { runSteps, compareRuns, describeStep } from '../web/scenario.js';
 import { diffTextdraw, detectStyle, applyEdits, createBlock, nextHandle, findDeclaration, deleteRange, hunks } from '../web/tdwrite.js';
 
 const dir = new URL('../web/include/', import.meta.url);
@@ -379,5 +380,28 @@ assert.ok(!again.includes('dialog-id') && !again.includes('format-size') && !aga
 assert.strictEqual(again.filter((c) => c === 'index-input').length, 1);
 for (const ex of examples) assert.deepStrictEqual(analyze(ex.code).filter((h) => h.severity === 'warning' && ex.id !== 'bug').map((h) => h.code), [], ex.id);
 assert.deepStrictEqual(analyze(examples.find((e) => e.id === 'bug').code).map((h) => h.code), ['index-input']);
+
+const payEx = examples.find((e) => e.id === 'zcmd-sscanf').code;
+const steps = [
+  { type: 'connect', name: 'Ana_Souza' },
+  { type: 'connect', name: 'Pedro_Lima' },
+  { type: 'chat', id: 0, who: 'Ana_Souza', text: '/pagar Pedro 1500' },
+  { type: 'chat', id: 1, who: 'Pedro_Lima', text: '/saldo' },
+];
+const b1 = await scratch(payEx);
+const base = await runSteps({ amx: b1.amx, cwd: b1.cwd, steps });
+assert.strictEqual(base.length, steps.length + 1);
+assert.ok(base[3].lines.includes('chat para Ana_Souza: Você pagou $1500 para Pedro_Lima.'), base[3].lines.join('\n'));
+assert.ok(base[3].lines.includes('Pedro_Lima: $6500 · vida 100 · colete 0 · score 0 · seleção de classe'));
+assert.ok(base[4].lines.includes('chat para Pedro_Lima: Seu saldo: $6500'));
+const same = await runSteps({ amx: b1.amx, cwd: b1.cwd, steps });
+assert.deepStrictEqual(compareRuns(base, same), []);
+const b2 = await scratch(payEx.replace('GivePlayerMoney(playerid, 5000);', 'GivePlayerMoney(playerid, 4000);'));
+const scDiff = compareRuns(base, await runSteps({ amx: b2.amx, cwd: b2.cwd, steps }));
+assert.ok(scDiff.length >= 3);
+const s3 = scDiff.find((d) => d.step === 2);
+assert.ok(s3.removed.includes('Pedro_Lima: $6500 · vida 100 · colete 0 · score 0 · seleção de classe'));
+assert.ok(s3.added.includes('Pedro_Lima: $5500 · vida 100 · colete 0 · score 0 · seleção de classe'));
+assert.strictEqual(describeStep(steps[2]), 'Ana_Souza digita /pagar Pedro 1500');
 
 console.log('ok');

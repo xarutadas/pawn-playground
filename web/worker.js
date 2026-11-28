@@ -1,6 +1,7 @@
 import { compile, toBytes } from './playground.js';
 import { createWorld } from './world.js';
 import { loadIncludes } from './includes.js';
+import { runSteps } from './scenario.js';
 
 let includes = null;
 let world = null;
@@ -9,15 +10,29 @@ let coverage = false;
 
 const post = (type, data) => postMessage({ type, data });
 
+async function makeJob({ source, project }) {
+  includes ??= await loadIncludes(import.meta.url);
+  return project
+    ? { ...project, builtin: includes }
+    : { files: [{ path: 'gamemode.pwn', data: toBytes(source) }], main: 'gamemode.pwn', flags: '-;+ -(+', builtin: includes };
+}
+
+async function scenario({ source, project, steps, id, purpose }) {
+  const result = await compile(await makeJob({ source, project }));
+  if (!result.ok) {
+    post('scenario', { id, purpose, ok: false, error: 'O código não compilou.' });
+    return;
+  }
+  const outputs = await runSteps({ amx: result.amx, cwd: result.cwd, steps, onSignal: (type) => post(type) });
+  post('scenario', { id, purpose, ok: true, outputs });
+}
+
 async function run({ source, project, players, compileOnly }) {
   if (!compileOnly) {
     world?.stop();
     world = null;
   }
-  includes ??= await loadIncludes(import.meta.url);
-  const job = project
-    ? { ...project, builtin: includes }
-    : { files: [{ path: 'gamemode.pwn', data: toBytes(source) }], main: 'gamemode.pwn', flags: '-;+ -(+', builtin: includes };
+  const job = await makeJob({ source, project });
   const result = await compile(job);
   const name = job.main.slice(job.main.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '') + '.amx';
   post('compiled', { ok: result.ok, messages: result.messages, amx: result.amx, ms: result.ms, name });
@@ -34,6 +49,7 @@ async function run({ source, project, players, compileOnly }) {
 
 const actions = {
   run,
+  scenario,
   stop() {
     world?.stop();
     world = null;
