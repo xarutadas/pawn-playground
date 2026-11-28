@@ -1,6 +1,8 @@
 export const SCREEN_W = 640;
 export const SCREEN_H = 448;
-export const LINE_PER_UNIT = 1 / 0.135;
+export const LINE_PER_UNIT = 9;
+export const FONT_PX_PER_UNIT = 11;
+export const BASELINE = 0.92;
 export const NATURAL_ASPECT = 0.45;
 export const BOX_PAD = 2;
 
@@ -86,7 +88,7 @@ export function layout(ctx, td) {
     return { kind: f.sprite ? 'sprite' : 'model', box: { x: Math.min(td.x, td.x + w), y: Math.min(td.y, td.y + h), w: Math.abs(w), h: Math.abs(h) } };
   }
   const lineH = Math.abs(td.letterH) * LINE_PER_UNIT;
-  const fontPx = Math.max(0.5, lineH);
+  const fontPx = Math.max(0.5, Math.abs(td.letterH) * FONT_PX_PER_UNIT);
   const sx = td.letterH ? Math.abs(td.letterW / td.letterH) / NATURAL_ASPECT : 1;
   const lines = parseRuns(td.text, td.color, f.upper);
   ctx.font = fontCss(f, fontPx);
@@ -209,11 +211,11 @@ export function draw(ctx, td, { hoverColor = null } = {}) {
     ctx.fillRect(l.box.x, l.box.y, l.box.w, l.box.h);
   }
   ctx.font = fontCss(l.font, l.fontPx);
-  ctx.textBaseline = 'top';
+  ctx.textBaseline = 'alphabetic';
   const pass = (dx, dy, colorOf) => {
     l.lines.forEach((runs, i) => {
       let cx = td.align === ALIGN.CENTER ? td.x - l.widths[i] / 2 : td.align === ALIGN.RIGHT ? td.x - l.widths[i] : td.x;
-      const cy = td.y + i * l.lineH + l.lineH * 0.04;
+      const cy = td.y + i * l.lineH + l.lineH * BASELINE;
       for (const run of runs) {
         ctx.save();
         ctx.translate(cx + dx, cy + dy);

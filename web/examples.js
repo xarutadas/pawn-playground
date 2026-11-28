@@ -301,6 +301,109 @@ public OnPlayerDisconnect(playerid, reason)
 `,
   },
   {
+    id: 'textdraws',
+    title: 'Menu com textdraws clicáveis',
+    code: String.raw`#include <a_samp>
+#include <zcmd>
+
+new Text:FundoMenu;
+new Text:TituloMenu;
+new PlayerText:BotaoJogar[MAX_PLAYERS];
+new PlayerText:BotaoSair[MAX_PLAYERS];
+
+main() {}
+
+public OnGameModeInit()
+{
+	FundoMenu = TextDrawCreate(220.0, 150.0, "_");
+	TextDrawUseBox(FundoMenu, true);
+	TextDrawBoxColor(FundoMenu, 0x000000AA);
+	TextDrawLetterSize(FundoMenu, 0.0, 15.0);
+	TextDrawTextSize(FundoMenu, 420.0, 0.0);
+
+	TituloMenu = TextDrawCreate(320.0, 160.0, "~y~pawn ~w~playground");
+	TextDrawAlignment(TituloMenu, 2);
+	TextDrawFont(TituloMenu, 3);
+	TextDrawLetterSize(TituloMenu, 0.55, 2.2);
+	TextDrawSetOutline(TituloMenu, 1);
+	return 1;
+}
+
+public OnPlayerConnect(playerid)
+{
+	BotaoJogar[playerid] = CreatePlayerTextDraw(playerid, 320.0, 212.0, "Jogar");
+	PlayerTextDrawAlignment(playerid, BotaoJogar[playerid], 2);
+	PlayerTextDrawFont(playerid, BotaoJogar[playerid], 2);
+	PlayerTextDrawLetterSize(playerid, BotaoJogar[playerid], 0.4, 1.6);
+	PlayerTextDrawUseBox(playerid, BotaoJogar[playerid], true);
+	PlayerTextDrawBoxColor(playerid, BotaoJogar[playerid], 0x6FBF5AAA);
+	PlayerTextDrawTextSize(playerid, BotaoJogar[playerid], 20.0, 140.0);
+	PlayerTextDrawSetSelectable(playerid, BotaoJogar[playerid], true);
+
+	BotaoSair[playerid] = CreatePlayerTextDraw(playerid, 320.0, 246.0, "Sair");
+	PlayerTextDrawAlignment(playerid, BotaoSair[playerid], 2);
+	PlayerTextDrawFont(playerid, BotaoSair[playerid], 2);
+	PlayerTextDrawLetterSize(playerid, BotaoSair[playerid], 0.4, 1.6);
+	PlayerTextDrawUseBox(playerid, BotaoSair[playerid], true);
+	PlayerTextDrawBoxColor(playerid, BotaoSair[playerid], 0xEF6A5AAA);
+	PlayerTextDrawTextSize(playerid, BotaoSair[playerid], 20.0, 140.0);
+	PlayerTextDrawSetSelectable(playerid, BotaoSair[playerid], true);
+
+	MostrarMenu(playerid);
+	return 1;
+}
+
+stock MostrarMenu(playerid)
+{
+	TextDrawShowForPlayer(playerid, FundoMenu);
+	TextDrawShowForPlayer(playerid, TituloMenu);
+	PlayerTextDrawShow(playerid, BotaoJogar[playerid]);
+	PlayerTextDrawShow(playerid, BotaoSair[playerid]);
+	SelectTextDraw(playerid, 0xE2894BFF);
+}
+
+stock EsconderMenu(playerid)
+{
+	TextDrawHideForPlayer(playerid, FundoMenu);
+	TextDrawHideForPlayer(playerid, TituloMenu);
+	PlayerTextDrawHide(playerid, BotaoJogar[playerid]);
+	PlayerTextDrawHide(playerid, BotaoSair[playerid]);
+	CancelSelectTextDraw(playerid);
+}
+
+public OnPlayerClickPlayerTextDraw(playerid, PlayerText:playertextid)
+{
+	if (playertextid == BotaoJogar[playerid])
+	{
+		EsconderMenu(playerid);
+		SendClientMessage(playerid, 0x6FBF5AFF, "Bom jogo! Digite /menu para abrir de novo.");
+		SpawnPlayer(playerid);
+		return 1;
+	}
+	if (playertextid == BotaoSair[playerid])
+	{
+		SendClientMessage(playerid, -1, "Até a próxima!");
+		Kick(playerid);
+		return 1;
+	}
+	return 0;
+}
+
+public OnPlayerClickTextDraw(playerid, Text:clickedid)
+{
+	if (clickedid == INVALID_TEXT_DRAW)
+		SendClientMessage(playerid, -1, "Menu fechado. Digite /menu para abrir de novo.");
+	return 1;
+}
+
+CMD:menu(playerid, params[])
+{
+	MostrarMenu(playerid);
+	return 1;
+}
+`,
+  },
+  {
     id: 'bug',
     title: 'Achando um bug',
     code: String.raw`#include <a_samp>

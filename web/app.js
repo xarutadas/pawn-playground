@@ -1,6 +1,7 @@
 import { examples } from './examples.js';
 import { loadIncludes } from './includes.js';
 import { createEditor, parseIncludes } from './editor.js';
+import { drawScene, hitTest, SCREEN_W, SCREEN_H } from './textdraw.js';
 import { fromDirectoryHandle, fromFileList, fromEntries, fromZip, entriesOf, fileOf, readText, writeToDisk, encodeText, detectSetup, isText, isSource, ext, dirname, basename, remember, recall } from './project.js';
 
 const $ = (id) => document.getElementById(id);
@@ -72,6 +73,7 @@ const ui = {
   tabs: [],
   encodings: new Map(),
   closeArmed: 0,
+  tdHover: null,
 };
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -404,9 +406,45 @@ function renderViewport() {
     $('hud-meta').textContent = `${p.name} · id ${p.id}`;
   }
   $('classbar').hidden = !p || p.state !== 0 || ui.dialogs.has(p.id);
+  renderTextdraws();
   const input = $('chat-input');
   input.disabled = !p;
   $('chat-label').textContent = p ? `${p.name}:` : 'Chat';
+}
+
+const tdKey = (td) => (td ? `${td.kind}:${td.id}` : null);
+
+function renderTextdraws() {
+  const canvas = $('td-canvas');
+  const vp = $('viewport');
+  const p = selectedPlayer();
+  const w = vp.clientWidth;
+  const h = vp.clientHeight;
+  const dpr = window.devicePixelRatio || 1;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const selecting = !!p && p.tdSelect !== null && p.tdSelect !== undefined;
+  canvas.classList.toggle('selecting', selecting);
+  if (!selecting) ui.tdHover = null;
+  canvas.classList.toggle('hovering', !!ui.tdHover);
+  if (!p?.textdraws?.length) return;
+  const hover = p.textdraws.find((td) => tdKey(td) === ui.tdHover) || null;
+  drawScene(ctx, p.textdraws, { width: w, height: h, hover, hoverColor: selecting ? p.tdSelect : null });
+}
+
+function tdAt(e) {
+  const p = selectedPlayer();
+  if (!p?.textdraws?.length) return null;
+  const canvas = $('td-canvas');
+  const r = canvas.getBoundingClientRect();
+  const x = ((e.clientX - r.left) / r.width) * SCREEN_W;
+  const y = ((e.clientY - r.top) / r.height) * SCREEN_H;
+  return hitTest(canvas.getContext('2d'), p.textdraws, x, y, (td) => td.selectable);
 }
 
 function renderChat() {
@@ -1045,6 +1083,24 @@ function bind() {
     if (ui.project && ui.tabs.some((p) => ui.editor.dirty(p))) e.preventDefault();
   });
 
+  const tdCanvas = $('td-canvas');
+  tdCanvas.addEventListener('mousemove', (e) => {
+    const key = tdKey(tdAt(e));
+    if (key !== ui.tdHover) {
+      ui.tdHover = key;
+      renderTextdraws();
+    }
+  });
+  tdCanvas.addEventListener('mouseleave', () => {
+    ui.tdHover = null;
+    renderTextdraws();
+  });
+  tdCanvas.addEventListener('click', (e) => {
+    const td = tdAt(e);
+    if (td && ui.selected !== null) post('clicktd', { id: ui.selected, kind: td.kind, tdid: td.id });
+  });
+  new ResizeObserver(() => renderTextdraws()).observe($('viewport'));
+
   for (const tab of document.querySelectorAll('.dock [role="tab"]')) tab.addEventListener('click', () => selectTab(tab.getAttribute('aria-controls')));
   $('clear').addEventListener('click', () => $('console').replaceChildren());
 
@@ -1092,6 +1148,8 @@ function bind() {
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !e.target.closest('.monaco-editor')) {
       e.preventDefault();
       save(ui.editor?.active());
+    } else if (e.key === 'Escape' && !typing && selectedPlayer()?.tdSelect != null) {
+      post('canceltd', { id: ui.selected });
     } else if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 't' || e.key === 'T') && !$('chat-input').disabled) {
       e.preventDefault();
       $('chat-input').focus();

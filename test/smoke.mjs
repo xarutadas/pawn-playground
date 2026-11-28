@@ -139,4 +139,27 @@ await pworld.load(fixed.amx);
 const perr = pevents.find(([t, d]) => t === 'error' && d.code === 4);
 assert.deepStrictEqual({ file: perr[1].where.file, line: perr[1].where.line }, { file: 'gamemodes/modulos/casas.pwn', line: 5 });
 
+const tdEx = examples.find((e) => e.id === 'textdraws');
+const tdBuild = await scratch(tdEx.code);
+const tdEvents = [];
+const tdWorld = await createWorld((type, data) => tdEvents.push([type, data]), { cwd: tdBuild.cwd });
+await tdWorld.load(tdBuild.amx);
+const tdPlayer = tdWorld.connect('Gabriel');
+let me = tdWorld.snapshot().players[0];
+assert.strictEqual(me.textdraws.length, 4);
+assert.strictEqual(me.tdSelect, 0xe2894bff);
+const jogar = me.textdraws.find((t) => t.kind === 'player' && t.text === 'Jogar');
+assert.ok(jogar.selectable && jogar.box && jogar.align === 2);
+const titulo = me.textdraws.find((t) => t.kind === 'global' && t.font === 3);
+assert.strictEqual(titulo.text, '~y~pawn ~w~playground');
+tdWorld.clickTextdraw(tdPlayer, 'player', jogar.id);
+me = tdWorld.snapshot().players[0];
+assert.strictEqual(me.textdraws.length, 0);
+assert.strictEqual(me.tdSelect, null);
+assert.strictEqual(me.state, 1);
+tdWorld.chat(tdPlayer, '/menu');
+tdWorld.cancelSelect(tdPlayer);
+assert.ok(tdEvents.some(([t, d]) => t === 'chat' && d.text.startsWith('Menu fechado')));
+tdWorld.stop();
+
 console.log('ok');
