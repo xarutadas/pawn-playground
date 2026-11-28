@@ -682,7 +682,7 @@ export function createTdEditor(root, host) {
     if (dyn.size) notes.push(el('p', { class: 'tdw-note', text: `Campos calculados no código (${[...dyn].join(', ')}) aparecem bloqueados.` }));
     if (it.td?.repeated) notes.push(el('p', { class: 'tdw-note', text: 'Criado dentro de um laço: a mudança vale para todos os textdraws gerados por esta linha.' }));
 
-    ui.props.append(head, ...notes,
+    const parts = [head, ...notes,
       el('div', { class: 'tdw-grid2' }, field('X', num('x', 1)), field('Y', num('y', 1))),
       field(font.sprite ? 'Sprite' : font.model ? 'Texto (não aparece)' : 'Texto', textInput, font.sprite ? null : el('small', { class: 'tdw-hint', text: '~n~ quebra linha, ~r~ ~g~ ~y~ ~w~ mudam a cor, _ vira espaço' })),
       field('Fonte', fontSel),
@@ -702,7 +702,8 @@ export function createTdEditor(root, host) {
       el('div', { class: 'tdw-row' },
         el('button', { class: 'btn', type: 'button', text: 'Duplicar', onclick: duplicateSelected }),
         el('button', { class: 'btn', type: 'button', text: 'Apagar', onclick: deleteSelected })),
-      el('datalist', { id: 'tdw-sprites' }, ...SPRITES.map((s) => el('option', { value: s }))));
+      el('datalist', { id: 'tdw-sprites' }, ...SPRITES.map((s) => el('option', { value: s })))];
+    ui.props.append(...parts.filter(Boolean));
   }
 
   let layersTimer = 0;
