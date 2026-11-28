@@ -3,6 +3,8 @@ import assert from 'node:assert';
 import { compile, toBytes } from '../web/playground.js';
 import { createWorld } from '../web/world.js';
 import { examples } from '../web/examples.js';
+import { parseSources, evalExpr } from '../web/tdparse.js';
+import { diffTextdraw, detectStyle, applyEdits, createBlock, nextHandle, findDeclaration, deleteRange, hunks } from '../web/tdwrite.js';
 
 const dir = new URL('../web/include/', import.meta.url);
 const includes = Object.fromEntries(readdirSync(dir).map((f) => [f, readFileSync(new URL(f, dir), 'utf8')]));
@@ -161,5 +163,77 @@ tdWorld.chat(tdPlayer, '/menu');
 tdWorld.cancelSelect(tdPlayer);
 assert.ok(tdEvents.some(([t, d]) => t === 'chat' && d.text.startsWith('Menu fechado')));
 tdWorld.stop();
+
+const tdSrc = `#define COR_FUNDO 0x000000AA
+new PlayerText:Corrida[MAX_PLAYERS][3];
+
+stock CriarCorrida(playerid)
+{
+	Corrida[playerid][0] = CreatePlayerTextDraw(playerid,407.000000, 297.000000, "_");
+	PlayerTextDrawFont(playerid, Corrida[playerid][0], TEXT_DRAW_FONT_1);
+	PlayerTextDrawLetterSize(playerid, Corrida[playerid][0], 0.600000, 0.600011);
+	PlayerTextDrawTextSize(playerid, Corrida[playerid][0], 298.500000, 28.500000);
+	PlayerTextDrawAlignment(playerid, Corrida[playerid][0], TEXT_DRAW_ALIGN_CENTER);
+	PlayerTextDrawColour(playerid, Corrida[playerid][0], 255);
+	PlayerTextDrawBoxColour(playerid, Corrida[playerid][0], COR_FUNDO);
+	PlayerTextDrawUseBox(playerid, Corrida[playerid][0], true);
+
+	Corrida[playerid][1] = CreatePlayerTextDraw(playerid, 320.000000, 100.000000, "Volta ~y~1");
+	PlayerTextDrawLetterSize(playerid, Corrida[playerid][1], 0.400000, Altura(playerid));
+	return 1;
+}
+
+public OnGameModeInit()
+{
+	Titulo = TextDrawCreate(320.0, 20.0, "Cidade \"Santa\"");
+	TextDrawFont(Titulo, 3);
+	return 1;
+}
+`;
+const parsed = parseSources([['gm.pwn', tdSrc]]);
+assert.strictEqual(parsed.tds.length, 3);
+assert.deepStrictEqual(parsed.groups.map((g) => [g.base, g.func, g.tds.length, g.kind]), [['Corrida', 'CriarCorrida', 2, 'player'], ['Titulo', 'OnGameModeInit', 1, 'global']]);
+const [c0, c1, tit] = parsed.tds;
+assert.strictEqual(c0.values.boxColor, 0x000000aa);
+assert.strictEqual(c0.values.align, 2);
+assert.strictEqual(c0.values.box, true);
+assert.ok(c1.dynamic.has('letterH'));
+assert.strictEqual(tit.values.text, 'Cidade "Santa"');
+assert.strictEqual(evalExpr('-1'), -1);
+assert.strictEqual(evalExpr('0xFFFFFFFF') >>> 0, 0xffffffff);
+
+const style = detectStyle(tdSrc, c0);
+const next0 = { ...c0.values, x: 410.5, color: 0xff0000ff, align: 1, selectable: true, letterH: 1.2 };
+const d0 = diffTextdraw(c0, next0, style);
+const d1 = diffTextdraw(c1, { ...c1.values, letterH: 2 }, detectStyle(tdSrc, c1));
+assert.strictEqual(d1.edits.length, 0);
+assert.deepStrictEqual(d1.skipped.map((k) => k.field), ['letterH']);
+const dt = diffTextdraw(tit, { ...tit.values, text: 'Nova "frase"', y: 22 }, detectStyle(tdSrc, tit));
+const changed = applyEdits(tdSrc, [...d0.edits, ...dt.edits]);
+assert.ok(changed.includes('CreatePlayerTextDraw(playerid,410.500000, 297.000000, "_");'));
+assert.ok(changed.includes('PlayerTextDrawColour(playerid, Corrida[playerid][0], 255);') === false);
+assert.ok(changed.includes('PlayerTextDrawColour(playerid, Corrida[playerid][0], -16776961);'));
+assert.ok(changed.includes('PlayerTextDrawAlignment(playerid, Corrida[playerid][0], TEXT_DRAW_ALIGN_LEFT);'));
+assert.ok(changed.includes('\tPlayerTextDrawSetSelectable(playerid, Corrida[playerid][0], true);'));
+assert.ok(changed.includes('PlayerTextDrawLetterSize(playerid, Corrida[playerid][0], 0.600000, 1.200000);'));
+assert.ok(changed.includes('TextDrawCreate(320.0, 22.0, "Nova \\"frase\\"");'));
+const reparsed = parseSources([['gm.pwn', changed]]).tds;
+for (const k of ['x', 'color', 'align', 'selectable', 'letterH']) assert.ok(Math.abs(reparsed[0].values[k] - next0[k]) < 1e-6 || reparsed[0].values[k] === next0[k], k);
+assert.strictEqual(reparsed[2].values.text, 'Nova "frase"');
+const h = hunks(tdSrc, [...d0.edits, ...dt.edits]);
+assert.ok(h.length >= 2 && h.every((x) => x.before.length && x.after.length));
+
+const group = parsed.groups[0];
+const nh = nextHandle(group);
+assert.deepStrictEqual(nh, { handleText: 'Corrida[playerid][2]', index: 2 });
+const block = createBlock({ ...c0, handleText: nh.handleText }, { ...c0.values, text: 'Novo', y: 330 }, style);
+assert.ok(block.startsWith('\tCorrida[playerid][2] = CreatePlayerTextDraw(playerid, 407.000000, 330.000000, "Novo");'));
+assert.ok(block.includes('PlayerTextDrawFont(playerid, Corrida[playerid][2], TEXT_DRAW_FONT_1);'));
+const decl = findDeclaration(tdSrc, 'Corrida');
+assert.deepStrictEqual(decl.dims.map((d) => d.text), ['MAX_PLAYERS', '3']);
+const del = deleteRange(tdSrc, c1);
+const without = tdSrc.slice(0, del.s) + tdSrc.slice(del.e);
+assert.strictEqual(parseSources([['gm.pwn', without]]).tds.length, 2);
+assert.ok(without.includes('return 1;'));
 
 console.log('ok');
