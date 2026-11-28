@@ -34,7 +34,7 @@ export function createTdEditor(root, host) {
   const st = {
     sources: new Map(), parsed: null, groups: [], groupKey: null, filter: '',
     work: new Map(), created: [], deleted: new Set(), sel: new Set(), hidden: new Set(),
-    undo: [], redo: [], tool: 'select', grid: true, context: true, aspect: 4 / 3, bg: 'cidade', zoom: 1,
+    undo: [], redo: [], tool: 'select', grid: true, context: false, aspect: 4 / 3, bg: 'cidade', zoom: 1,
     drag: null, hover: null, seq: 0, editing: false, size: { w: 0, h: 0 }, lastApplied: null,
   };
 
@@ -210,7 +210,7 @@ export function createTdEditor(root, host) {
       el('div', { class: 'tdw-tools' }, ...TOOLS.map((t) => btn({ class: 'tdw-tool', 'aria-pressed': String(st.tool === t.id), title: t.hint, onclick: () => setTool(t.id) }, t.label, t.key))),
       el('span', { class: 'tdw-divider' }),
       btn({ class: 'tdw-tool', 'aria-pressed': String(st.grid), title: 'Grade (G)', onclick: () => { st.grid = !st.grid; renderToolbar(); renderStage(); } }, 'Grade'),
-      btn({ class: 'tdw-tool', 'aria-pressed': String(st.context), title: 'Mostrar os outros textdraws do arquivo, apagados', onclick: () => { st.context = !st.context; renderToolbar(); renderStage(); } }, 'Contexto'),
+      btn({ class: 'tdw-tool', 'aria-pressed': String(st.context), title: 'Mostrar, apagados, os outros textdraws criados na mesma função', onclick: () => { st.context = !st.context; renderToolbar(); renderStage(); } }, 'Contexto'),
       btn({ class: 'tdw-tool', title: 'Proporção da tela do jogador', onclick: () => { st.aspect = st.aspect === 4 / 3 ? 16 / 9 : 4 / 3; renderToolbar(); renderStage(); } }, st.aspect === 4 / 3 ? '4:3' : '16:9'),
       el('label', { class: 'tdw-bg' }, el('span', { class: 'sr-only', text: 'Fundo' }),
         el('select', { class: 'select', onchange: (e) => { st.bg = e.target.value; renderStage(); } }, ...BACKGROUNDS.map(([v, l]) => el('option', { value: v, text: l, selected: st.bg === v })))),
@@ -328,7 +328,7 @@ export function createTdEditor(root, host) {
     if (st.context && current) {
       ctx.save();
       ctx.globalAlpha = 0.28;
-      for (const td of st.parsed.tds) if (td.group !== current.key && td.file === current.file && !st.deleted.has(td.uid)) draw(ctx, st.work.get(td.uid) || td.values);
+      for (const td of st.parsed.tds) if (td.group !== current.key && td.file === current.file && td.func === current.func && !st.deleted.has(td.uid)) draw(ctx, st.work.get(td.uid) || td.values);
       for (const c of st.created) if (c.groupKey !== current.key) draw(ctx, c.values);
       ctx.restore();
     }
