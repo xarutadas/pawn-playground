@@ -89,7 +89,7 @@ function parseCompilerOutput(lines, cwd) {
   return messages;
 }
 
-export async function createVM({ natives, onError, cwd = ROOT }) {
+export async function createVM({ natives, onError, onLogpoint = () => {}, cwd = ROOT }) {
   const m = await AMXModule();
   const f32 = new Float32Array(1);
   const i32 = new Int32Array(f32.buffer);
@@ -173,6 +173,7 @@ export async function createVM({ natives, onError, cwd = ROOT }) {
     vm.nativeNames = Array.from({ length: m._pg_num_natives() }, (_, i) => m.UTF8ToString(m._pg_native_name(i)));
     vm.publics = Array.from({ length: m._pg_num_publics() }, (_, i) => m.UTF8ToString(m._pg_public_name(i)));
     vm.missing = vm.nativeNames.filter((n, i) => !m._pg_native_is_c(i) && !natives[n]);
+    loadDebug();
   };
 
   vm.has = (name) => (name === 'main' ? !!m._pg_has_main() : vm.publics.includes(name));
@@ -191,6 +192,121 @@ export async function createVM({ natives, onError, cwd = ROOT }) {
     const err = m._pg_exec(index, mark);
     if (err && !(err === 10 && reported)) onError({ code: err, message: runtimeError(err), callback: name, where: where() });
     return err ? undefined : m._pg_retval();
+  };
+
+  const scratch = m._malloc(64);
+  const tagNames = new Map();
+  const tagName = (tag) => {
+    if (!tagNames.has(tag)) { const n = m.UTF8ToString(m._pg_tag_name(tag)); tagNames.set(tag, n === '_' ? '' : n); }
+    return tagNames.get(tag);
+  };
+  const ARRAY_LIMIT = 256;
+  const ROW_LIMIT = 64;
+
+  function loadDebug() {
+    const h = () => heap();
+    vm.symbols = Array.from({ length: m._pg_sym_count() }, (_, i) => {
+      m._pg_sym_info(i, scratch);
+      const o = scratch >> 2;
+      const hp = h();
+      const dim = hp[o + 6];
+      return {
+        name: m.UTF8ToString(m._pg_sym_name(i)),
+        address: hp[o], tag: tagName(hp[o + 1]), codestart: hp[o + 2] >>> 0, codeend: hp[o + 3] >>> 0,
+        ident: hp[o + 4], vclass: hp[o + 5], dims: Array.from({ length: Math.min(dim, 4) }, (_, k) => hp[o + 7 + k]),
+        dimTags: Array.from({ length: Math.min(dim, 4) }, (_, k) => tagName(hp[o + 11 + k])),
+      };
+    });
+    vm.files = Array.from({ length: m._pg_file_count() }, (_, i) => {
+      const name = m.UTF8ToString(m._pg_file_name(i));
+      return { index: i, name, path: projectPath(name, cwd).path, address: m._pg_file_address(i) >>> 0 };
+    }).sort((a, b) => a.address - b.address);
+  }
+
+  function readArray(addr, dims, pick) {
+    if (dims.length <= 1) {
+      const n = Math.min(dims[0] || 1, ARRAY_LIMIT);
+      const p = m._pg_addr(addr) >> 2;
+      return Array.from(heap().subarray(p, p + n));
+    }
+    if (pick !== undefined && pick !== null) {
+      if (pick < 0 || pick >= dims[0]) return null;
+      const slot = addr + pick * 4;
+      return readArray(slot + vm.cell(slot), dims.slice(1));
+    }
+    const rows = [];
+    for (let i = 0; i < Math.min(dims[0], ROW_LIMIT); i++) {
+      const slot = addr + i * 4;
+      rows.push(readArray(slot + vm.cell(slot), dims.slice(1)));
+    }
+    return rows;
+  }
+
+  vm.readSymbol = (sym, base, pick) => {
+    try {
+      if (sym.ident === 1) return vm.cell(base);
+      if (sym.ident === 2) return vm.cell(vm.cell(base));
+      if (sym.ident === 3) return readArray(base, sym.dims, pick);
+      if (sym.ident === 4) return readArray(vm.cell(base), sym.dims, pick);
+    } catch {}
+    return null;
+  };
+
+  const describe = (sym) => ({ name: sym.name, tag: sym.tag, ident: sym.ident, dims: sym.dims, dimTags: sym.dimTags });
+
+  vm.globals = () => vm.symbols.filter((s) => s.vclass === 0 && (s.ident === 1 || s.ident === 3));
+
+  vm.readGlobals = (pickFor) => vm.globals().map((sym) => {
+    const pick = pickFor(sym);
+    return { ...describe(sym), pick, value: vm.readSymbol(sym, sym.address, pick) };
+  });
+
+  vm.setCoverage = (on) => m._pg_coverage(on ? 1 : 0);
+
+  function fileFor(addr) {
+    let f = null;
+    for (const file of vm.files) { if (file.address <= addr) f = file; else break; }
+    return f;
+  }
+
+  vm.coverage = () => {
+    const hits = new Uint32Array(m.HEAPU8.buffer, m._pg_hits(), m._pg_hits_len());
+    const out = {};
+    const n = m._pg_line_count();
+    for (let i = 0; i < n; i++) {
+      m._pg_line(i, scratch);
+      const addr = heap()[scratch >> 2] >>> 0;
+      const line = heap()[(scratch >> 2) + 1] + 1;
+      const file = fileFor(addr);
+      if (!file) continue;
+      const map = (out[file.path] ??= {});
+      map[line] = (map[line] || 0) + (hits[addr >> 2] || 0);
+    }
+    return out;
+  };
+
+  vm.setLogpoints = (list) => {
+    m._pg_bp_clear();
+    let set = 0;
+    for (const { file, line } of list) {
+      const f = vm.files.find((x) => x.path === file);
+      if (!f) continue;
+      const addr = m._pg_line_address(line - 1, f.index);
+      if (addr >= 0) { m._pg_bp_add(addr); set++; }
+    }
+    return set;
+  };
+
+  m.onLogpoint = (cip, frm) => {
+    const at = cip >>> 0;
+    const vars = [];
+    for (const sym of vm.symbols) {
+      if ((sym.vclass !== 1 && sym.vclass !== 2) || sym.ident === 9) continue;
+      if (at < sym.codestart || at > sym.codeend) continue;
+      const base = sym.vclass === 1 ? frm + sym.address : sym.address;
+      vars.push({ ...describe(sym), value: vm.readSymbol(sym, base) });
+    }
+    onLogpoint({ where: where(), vars });
   };
 
   return vm;

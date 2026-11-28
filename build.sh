@@ -30,7 +30,7 @@ emcc -O2 $DEFS -DAMX_ANSIONLY -DAMX_NODYNALOAD -DFLOATPOINT -Dstricmp=strcasecmp
   $A/amx.c $A/amxdbg.c $A/amxcore.c $A/amxstring.c $A/amxfloat.c runtime/pg_amx.c \
   -sMODULARIZE -sEXPORT_ES6 -sEXPORT_NAME=AMX -sALLOW_MEMORY_GROWTH \
   -sENVIRONMENT=web,worker,node \
-  -sEXPORTED_FUNCTIONS=_malloc,_free -sEXPORTED_RUNTIME_METHODS=HEAP32,HEAPU8,UTF8ToString,stringToNewUTF8 \
+  -sEXPORTED_FUNCTIONS=_malloc,_free -sEXPORTED_RUNTIME_METHODS=HEAP32,HEAPU8,HEAPU32,UTF8ToString,stringToNewUTF8 \
   -o web/amx.js
 
 ls -la web/*.wasm

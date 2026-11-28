@@ -19,6 +19,11 @@ static cell retval;
 static unsigned char *program;
 static char namebuf[256];
 static char wherebuf[512];
+static unsigned int *hits;
+static int hits_len;
+static int coverage_on;
+static cell bps[128];
+static int nbps;
 
 EM_JS(cell, js_native, (AMX *a, int index, const cell *params), {
   return Module.onNative(a, index, params);
@@ -38,8 +43,16 @@ static int AMXAPI callback(AMX *a, cell index, cell *result, const cell *params)
   return a->error;
 }
 
+EM_JS(void, js_logpoint, (cell cip, cell frm), {
+  Module.onLogpoint(cip, frm);
+});
+
 static int AMXAPI dbg_hook(AMX *a) {
+  cell at = a->cip - (cell)sizeof(cell);
   last_cip = a->cip;
+  if (coverage_on && at >= 0 && (at >> 2) < hits_len) hits[at >> 2]++;
+  for (int i = 0; i < nbps; i++)
+    if (bps[i] == at) { js_logpoint(at, a->frm); break; }
   return AMX_ERR_NONE;
 }
 
@@ -71,6 +84,10 @@ EMSCRIPTEN_KEEPALIVE int pg_load(const unsigned char *buf, int size) {
   }
   if (has_dbg) amx_SetDebugHook(&amx, dbg_hook);
   last_cip = 0;
+  nbps = 0;
+  free(hits);
+  hits_len = (int)((hdr->dat - hdr->cod) >> 2) + 2;
+  hits = calloc(hits_len, sizeof(unsigned int));
   return AMX_ERR_NONE;
 }
 
@@ -104,3 +121,36 @@ EMSCRIPTEN_KEEPALIVE int pg_exec(int index, cell mark) {
   amx_Release(&amx, mark);
   return err;
 }
+
+EMSCRIPTEN_KEEPALIVE int pg_sym_count(void) { return has_dbg ? (uint16_t)dbg.hdr->symbols : 0; }
+EMSCRIPTEN_KEEPALIVE const char *pg_sym_name(int i) { return dbg.symboltbl[i]->name; }
+EMSCRIPTEN_KEEPALIVE void pg_sym_info(int i, cell *out) {
+  const AMX_DBG_SYMBOL *s = dbg.symboltbl[i];
+  const AMX_DBG_SYMDIM *sd = NULL;
+  out[0] = s->address;
+  out[1] = s->tag;
+  out[2] = s->codestart;
+  out[3] = s->codeend;
+  out[4] = s->ident;
+  out[5] = s->vclass;
+  out[6] = s->dim;
+  for (int k = 0; k < 4; k++) { out[7 + k] = 0; out[11 + k] = 0; }
+  if (s->dim > 0 && dbg_GetArrayDim(&dbg, s, &sd) == AMX_ERR_NONE)
+    for (int k = 0; k < s->dim && k < 4; k++) { out[7 + k] = sd[k].size; out[11 + k] = sd[k].tag; }
+}
+EMSCRIPTEN_KEEPALIVE const char *pg_tag_name(int tag) { const char *n = ""; if (has_dbg) dbg_GetTagName(&dbg, tag, &n); return n; }
+EMSCRIPTEN_KEEPALIVE int pg_line_count(void) { return has_dbg ? (uint16_t)dbg.hdr->lines : 0; }
+EMSCRIPTEN_KEEPALIVE void pg_line(int i, cell *out) { out[0] = dbg.linetbl[i].address; out[1] = dbg.linetbl[i].line; }
+EMSCRIPTEN_KEEPALIVE int pg_file_count(void) { return has_dbg ? (uint16_t)dbg.hdr->files : 0; }
+EMSCRIPTEN_KEEPALIVE cell pg_file_address(int i) { return dbg.filetbl[i]->address; }
+EMSCRIPTEN_KEEPALIVE const char *pg_file_name(int i) { return dbg.filetbl[i]->name; }
+EMSCRIPTEN_KEEPALIVE cell pg_line_address(long line, int file) {
+  ucell addr = 0;
+  if (!has_dbg || dbg_GetLineAddress(&dbg, line, dbg.filetbl[file]->name, &addr) != AMX_ERR_NONE) return -1;
+  return (cell)addr;
+}
+EMSCRIPTEN_KEEPALIVE void pg_coverage(int on) { coverage_on = on; if (hits) memset(hits, 0, hits_len * sizeof(unsigned int)); }
+EMSCRIPTEN_KEEPALIVE unsigned int *pg_hits(void) { return hits; }
+EMSCRIPTEN_KEEPALIVE int pg_hits_len(void) { return hits_len; }
+EMSCRIPTEN_KEEPALIVE void pg_bp_clear(void) { nbps = 0; }
+EMSCRIPTEN_KEEPALIVE void pg_bp_add(cell addr) { if (nbps < 128) bps[nbps++] = addr; }

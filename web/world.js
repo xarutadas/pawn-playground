@@ -13,7 +13,7 @@ const DEATH_RESPAWN_MS = 1500;
 
 const hex = (color) => ((color >>> 8) & 0xffffff).toString(16).toUpperCase().padStart(6, '0');
 
-export async function createWorld(emit, { cwd } = {}) {
+export async function createWorld(emit, { cwd, logpoints = [], coverage = false } = {}) {
   const players = new Map();
   const vehicles = new Map();
   const timers = new Map();
@@ -588,8 +588,10 @@ export async function createWorld(emit, { cwd } = {}) {
 
   return {
     async load(amx) {
-      vm = await createVM({ natives, cwd, onError: (e) => emit('error', e) });
+      vm = await createVM({ natives, cwd, onError: (e) => emit('error', e), onLogpoint: (d) => emit('logpoint', d) });
       vm.load(amx);
+      vm.setLogpoints(logpoints);
+      vm.setCoverage(coverage);
       if (vm.missing.length) emit('missing', vm.missing);
       if (vm.has('main')) fire('main');
       fire('OnGameModeInit');
@@ -601,6 +603,14 @@ export async function createWorld(emit, { cwd } = {}) {
     requestSpawn,
     kill: (id) => kill(id),
     dialogResponse,
+    readVars(playerid, playerDims) {
+      const dims = new Set(playerDims);
+      const valid = players.has(playerid);
+      return vm.readGlobals((sym) => (sym.ident === 3 && dims.has(sym.dims[0]) ? (valid ? playerid : -1) : null));
+    },
+    setLogpoints: (list) => vm?.setLogpoints(list) ?? 0,
+    setCoverage: (on) => vm?.setCoverage(on),
+    coverage: () => vm?.coverage() ?? {},
     clickTextdraw(id, kind, tdid) {
       const pl = player(id);
       if (!pl || pl.tdSelect === null) return;

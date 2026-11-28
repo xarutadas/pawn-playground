@@ -4,6 +4,7 @@ import { compile, toBytes } from '../web/playground.js';
 import { createWorld } from '../web/world.js';
 import { examples } from '../web/examples.js';
 import { parseSources, evalExpr } from '../web/tdparse.js';
+import { parseProgram, expand, playerDims } from '../web/vars.js';
 import { diffTextdraw, detectStyle, applyEdits, createBlock, nextHandle, findDeclaration, deleteRange, hunks } from '../web/tdwrite.js';
 
 const dir = new URL('../web/include/', import.meta.url);
@@ -237,5 +238,72 @@ const del = deleteRange(tdSrc, c1);
 const without = tdSrc.slice(0, del.s) + tdSrc.slice(del.e);
 assert.strictEqual(parseSources([['gm.pwn', without]]).tds.length, 2);
 assert.ok(without.includes('return 1;'));
+
+const varSrc = `#include <a_samp>
+#include <zcmd>
+
+enum E_CONTA
+{
+	cDinheiro,
+	Float:cVida,
+	cNome[16],
+	bool:cLogado
+}
+new Conta[MAX_PLAYERS][E_CONTA];
+new Senha[MAX_PLAYERS][32];
+new bool:Aberto = true;
+new Float:Taxa = 1.5;
+new Total;
+
+main() {}
+
+public OnPlayerConnect(playerid)
+{
+	Conta[playerid][cDinheiro] = 750;
+	Conta[playerid][cVida] = Aberto ? 87.5 : Taxa;
+	format(Conta[playerid][cNome], 16, "Gabriel");
+	Conta[playerid][cLogado] = true;
+	format(Senha[playerid], 32, "abcd");
+	return 1;
+}
+
+CMD:somar(playerid, params[])
+{
+	new valor = strval(params);
+	new Float:dobro = valor * 2.0;
+	Total += valor;
+	return 1;
+}
+`;
+const vb = await scratch(varSrc);
+assert.ok(vb.ok, vb.output);
+const ve = [];
+const vw = await createWorld((type, data) => ve.push([type, data]), { cwd: vb.cwd, logpoints: [{ file: 'gamemode.pwn', line: varSrc.split('\n').findIndex((l) => l.includes('Total += valor')) + 1 }], coverage: true });
+await vw.load(vb.amx);
+const vp = vw.connect('Gabriel');
+vw.chat(vp, '/somar 21');
+const program = parseProgram([['gamemode.pwn', varSrc]]);
+assert.deepStrictEqual(program.enums.get('E_CONTA').map((f) => [f.name, f.offset, f.size]), [['cDinheiro', 0, 1], ['cVida', 1, 1], ['cNome', 2, 16], ['cLogado', 18, 1]]);
+const rows = vw.readVars(vp, playerDims(program)).filter((v) => program.globals.has(v.name)).flatMap((v) => expand(v, program));
+const get = (n) => rows.find((r) => r.name === n)?.value;
+assert.strictEqual(get('Conta[0][cDinheiro]'), '750');
+assert.strictEqual(get('Conta[0][cVida]'), '87.5');
+assert.strictEqual(get('Conta[0][cNome]'), '"Gabriel"');
+assert.strictEqual(get('Conta[0][cLogado]'), 'true');
+assert.strictEqual(get('Senha[0]'), '"abcd"');
+assert.strictEqual(get('Aberto'), 'true');
+assert.strictEqual(get('Taxa'), '1.5');
+assert.strictEqual(get('Total'), '21');
+const lp = ve.find(([t]) => t === 'logpoint');
+assert.ok(lp, 'ponto de log não disparou');
+const locals = Object.fromEntries(lp[1].vars.flatMap((v) => expand(v, program)).map((r) => [r.name, r.value]));
+assert.strictEqual(locals.valor, '21');
+assert.strictEqual(locals.dobro, '42.0');
+assert.strictEqual(lp[1].where.line, varSrc.split('\n').findIndex((l) => l.includes('Total += valor')) + 1);
+const cov = vw.coverage()['gamemode.pwn'];
+const covLine = (txt) => cov[varSrc.split('\n').findIndex((l) => l.includes(txt)) + 1];
+assert.ok(covLine('Conta[playerid][cDinheiro] = 750') >= 1);
+assert.ok(covLine('Total += valor') >= 1);
+vw.stop();
 
 console.log('ok');

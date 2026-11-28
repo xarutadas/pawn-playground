@@ -4,6 +4,8 @@ import { loadIncludes } from './includes.js';
 
 let includes = null;
 let world = null;
+let logpoints = [];
+let coverage = false;
 
 const post = (type, data) => postMessage({ type, data });
 
@@ -23,7 +25,7 @@ async function run({ source, project, players, compileOnly }) {
     post('ready');
     return;
   }
-  world = await createWorld(post, { cwd: result.cwd });
+  world = await createWorld(post, { cwd: result.cwd, logpoints, coverage });
   await world.load(result.amx);
   for (const player of players) world.connect(player);
   post('state', world.snapshot());
@@ -44,6 +46,16 @@ const actions = {
   kill: ({ id }) => world?.kill(id),
   admin: ({ id, value }) => world?.setAdmin(id, value),
   clicktd: ({ id, kind, tdid }) => world?.clickTextdraw(id, kind, tdid),
+  vars: ({ id, playerDims }) => world && post('vars', { id, list: world.readVars(id, playerDims) }),
+  logpoints: ({ list }) => {
+    logpoints = list;
+    post('logpoints', { set: world ? world.setLogpoints(list) : 0, total: list.length });
+  },
+  coverage: ({ on }) => {
+    coverage = on;
+    world?.setCoverage(on);
+  },
+  covget: () => world && post('coverage', world.coverage()),
   canceltd: ({ id }) => world?.cancelSelect(id),
   dialog: ({ id, dialogid, response, listitem, inputtext }) => world?.dialogResponse(id, dialogid, response, listitem, inputtext),
 };
