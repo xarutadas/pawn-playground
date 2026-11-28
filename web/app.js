@@ -6,6 +6,7 @@ import { tokenize, reachableFiles } from './tdparse.js';
 import { createTdEditor } from './tdeditor.js';
 import { parseProgram, expand, playerDims } from './vars.js';
 import { analyze } from './hints.js';
+import { compareRuns, describeStep } from './scenario.js';
 import { fromDirectoryHandle, fromFileList, fromEntries, fromZip, entriesOf, fileOf, readText, writeToDisk, encodeText, detectSetup, isText, isSource, ext, dirname, basename, remember, recall } from './project.js';
 
 const $ = (id) => document.getElementById(id);
@@ -88,7 +89,13 @@ const ui = {
   covTimer: 0,
   varsBlock: null,
   lpWarned: false,
+  tests: [],
+  recording: null,
+  testWait: new Map(),
+  testSeq: 0,
 };
+
+const RECORDABLE = new Set(['connect', 'chat', 'dialog', 'clicktd', 'canceltd', 'spawn', 'kill', 'disconnect', 'admin']);
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 $('run-kbd').textContent = isMac ? '⌘ ↵' : 'Ctrl ↵';
@@ -123,6 +130,11 @@ const bytes = (n) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1).replace('.'
 const selectedPlayer = () => ui.snapshot?.players.find((p) => p.id === ui.selected) || null;
 
 function post(type, data = {}) {
+  if (ui.recording && RECORDABLE.has(type) && ui.worker) {
+    const who = ui.snapshot?.players.find((p) => p.id === data.id)?.name;
+    ui.recording.steps.push({ type, ...data, ...(who ? { who } : {}) });
+    renderTests();
+  }
   ui.worker?.postMessage({ type, ...data });
 }
 
@@ -150,8 +162,18 @@ async function projectJob() {
   return { files, main: ui.setup.main, includeDirs: ui.setup.includeDirs, flags: ui.setup.flags };
 }
 
-async function run(compileOnly = false) {
+async function currentJob() {
+  if (ui.project) return { project: await projectJob() };
+  return { source: ui.editor.text(SCRATCH) ?? '' };
+}
+
+async function run(compileOnly = false, opts = {}) {
   if (!ui.editor || ui.preparing || ui.booting) return;
+  if (Array.isArray(opts.players)) {
+    ui.lastNames = opts.players;
+    ui.everRan = true;
+    ui.snapshot = null;
+  }
   if (ui.project && !ui.setup.main) {
     note('error', 'Escolha o arquivo principal', 'Na barra lateral, selecione qual .pwn deve ser compilado.');
     return;
@@ -159,7 +181,7 @@ async function run(compileOnly = false) {
   ui.worker ??= spawnWorker();
   ui.compileOnly = compileOnly;
   if (!compileOnly) {
-    if (ui.snapshot) ui.lastNames = ui.snapshot.players.map((p) => p.name);
+    if (ui.snapshot && !Array.isArray(opts.players)) ui.lastNames = ui.snapshot.players.map((p) => p.name);
     if (!ui.everRan) ui.lastNames = [NAMES[0]];
     ui.everRan = true;
     ui.chats.clear();
@@ -233,6 +255,11 @@ function handle(type, data) {
       scheduleCoverage();
       return renderAll();
     case 'vars': return renderVars(data);
+    case 'scenario': {
+      const wait = ui.testWait.get(data.id);
+      ui.testWait.delete(data.id);
+      return wait?.(data);
+    }
     case 'coverage': return applyCoverage(data);
     case 'logpoint': return logpointLine(data);
     case 'logpoints':
@@ -311,6 +338,127 @@ function scheduleHints(path) {
     if (text == null || text.length > HINT_LIMIT) return;
     try { ui.editor.setHints(path, analyze(text)); } catch {}
   }, 500));
+}
+
+const testsKey = () => `pawn-playground:tests:${ui.project ? ui.project.name : 'rascunho'}`;
+
+function loadTests() {
+  try { ui.tests = JSON.parse(localStorage.getItem(testsKey()) || '[]'); } catch { ui.tests = []; }
+  ui.recording = null;
+  renderTests();
+}
+
+function saveTests() {
+  try { localStorage.setItem(testsKey(), JSON.stringify(ui.tests)); } catch { toast('error', 'Não foi possível salvar os testes', 'O armazenamento do navegador está cheio.'); }
+}
+
+async function runScenario(test, purpose) {
+  ui.worker ??= spawnWorker();
+  const id = `t${++ui.testSeq}`;
+  const job = await currentJob();
+  return new Promise((resolve) => {
+    ui.testWait.set(id, resolve);
+    post('scenario', { ...job, steps: test.steps, id, purpose });
+  });
+}
+
+function startRecording() {
+  if (!ui.editor || ui.recording) return;
+  ui.recording = { steps: [] };
+  run(false, { players: [] });
+  selectTab('tests');
+  renderTests();
+  toast('hint', 'Gravando um teste', 'O servidor reiniciou sem jogadores. Conecte, digite comandos e responda diálogos normalmente. Depois clique em Parar e salvar.');
+}
+
+async function stopRecording(name) {
+  const rec = ui.recording;
+  ui.recording = null;
+  if (!rec || !rec.steps.length) { renderTests(); return; }
+  const test = { id: Date.now().toString(36), name: name || `Teste ${ui.tests.length + 1}`, steps: rec.steps, expected: null, result: null };
+  ui.tests.push(test);
+  renderTests();
+  const res = await runScenario(test, 'baseline');
+  if (!res.ok) {
+    ui.tests = ui.tests.filter((t) => t !== test);
+    toast('error', 'Não foi possível salvar o teste', res.error);
+  } else {
+    test.expected = res.outputs;
+    test.result = { ok: true, at: Date.now(), diffs: [] };
+  }
+  saveTests();
+  renderTests();
+}
+
+async function checkTest(test) {
+  test.running = true;
+  renderTests();
+  const res = await runScenario(test, 'check');
+  test.running = false;
+  if (!res.ok) test.result = { ok: false, at: Date.now(), error: res.error, diffs: [] };
+  else {
+    const diffs = compareRuns(test.expected || [], res.outputs);
+    test.result = { ok: !diffs.length, at: Date.now(), diffs, got: res.outputs };
+  }
+  saveTests();
+  renderTests();
+  return test.result.ok;
+}
+
+async function checkAll() {
+  let fail = 0;
+  for (const t of ui.tests) if (!(await checkTest(t))) fail++;
+  toast(fail ? 'error' : 'hint', fail ? `${fail} ${fail === 1 ? 'teste mudou' : 'testes mudaram'}` : 'Todos os testes passaram', fail ? 'Veja na aba Testes o que mudou em cada passo.' : `${ui.tests.length} ${ui.tests.length === 1 ? 'teste' : 'testes'} com o mesmo resultado de antes.`);
+}
+
+function renderTests() {
+  const panel = $('tests');
+  if (!panel) return;
+  const count = $('tests-count');
+  const failing = ui.tests.filter((t) => t.result && !t.result.ok).length;
+  count.textContent = ui.recording ? '●' : failing || '';
+  count.className = ui.recording || failing ? 'count' : 'count warn';
+  const head = el('div', { class: 'tests-head' });
+  if (ui.recording) {
+    const name = el('input', { class: 'input', placeholder: `Teste ${ui.tests.length + 1}`, 'aria-label': 'Nome do teste', maxlength: '60' });
+    head.append(
+      el('span', { class: 'rec' }, el('i'), `Gravando · ${ui.recording.steps.length} ${ui.recording.steps.length === 1 ? 'passo' : 'passos'}`),
+      name,
+      el('button', { class: 'btn btn-run', type: 'button', onclick: () => stopRecording(name.value.trim()) }, 'Parar e salvar'),
+      el('button', { class: 'link', type: 'button', onclick: () => { ui.recording = null; renderTests(); } }, 'Cancelar'));
+  } else {
+    head.append(
+      el('button', { class: 'btn', type: 'button', onclick: startRecording }, el('i', { class: 'rec-dot' }), 'Gravar teste'),
+      ui.tests.length ? el('button', { class: 'btn', type: 'button', onclick: checkAll }, 'Rodar todos') : null,
+      el('span', { class: 'tests-help' }, 'Grave uma sessão e repita depois de mudar o código para ver o que mudou.'));
+  }
+  const list = el('div', { class: 'tests-list' });
+  if (ui.recording && ui.recording.steps.length) {
+    list.append(el('ol', { class: 'steps live' }, ...ui.recording.steps.map((st) => el('li', {}, describeStep(st)))));
+  }
+  for (const t of ui.tests) {
+    const r = t.result;
+    const status = t.running ? 'rodando' : !r ? 'sem resultado' : r.ok ? 'passou' : r.error ? 'erro' : 'mudou';
+    const item = el('details', { class: `test ${t.running ? '' : r ? (r.ok ? 'ok' : 'fail') : ''}`, open: r && !r.ok ? true : null },
+      el('summary', {},
+        el('span', { class: 'test-status' }, status),
+        el('strong', {}, t.name),
+        el('span', { class: 'tests-help' }, `${t.steps.length} ${t.steps.length === 1 ? 'passo' : 'passos'}${r ? ` · ${new Date(r.at).toLocaleTimeString('pt-BR').slice(0, 5)}` : ''}`),
+        el('span', { class: 'test-actions' },
+          el('button', { class: 'link', type: 'button', onclick: (e) => { e.preventDefault(); checkTest(t); } }, 'Repetir'),
+          r && !r.ok && r.got ? el('button', { class: 'link', type: 'button', title: 'Aceitar o resultado novo como o esperado', onclick: (e) => { e.preventDefault(); t.expected = r.got; t.result = { ok: true, at: Date.now(), diffs: [] }; saveTests(); renderTests(); } }, 'Aceitar novo') : null,
+          el('button', { class: 'link danger', type: 'button', onclick: (e) => { e.preventDefault(); ui.tests = ui.tests.filter((x) => x !== t); saveTests(); renderTests(); } }, 'Apagar'))),
+      el('ol', { class: 'steps' }, ...t.steps.map((st, i) => {
+        const d = r?.diffs?.find((x) => x.step === i);
+        return el('li', { class: d ? 'changed' : '' }, describeStep(st),
+          d ? el('div', { class: 'diff' }, ...d.removed.map((l) => el('pre', { class: 'del' }, '- ' + l)), ...d.added.map((l) => el('pre', { class: 'add' }, '+ ' + l))) : null);
+      })),
+      r?.diffs?.find((x) => x.step === -1) ? el('div', { class: 'diff' }, el('p', { class: 'tests-help' }, 'Ao ligar o servidor:'), ...r.diffs.find((x) => x.step === -1).removed.map((l) => el('pre', { class: 'del' }, '- ' + l)), ...r.diffs.find((x) => x.step === -1).added.map((l) => el('pre', { class: 'add' }, '+ ' + l))) : null,
+      r?.error ? el('p', { class: 'tests-help' }, r.error) : null);
+    list.append(item);
+  }
+  if (!ui.tests.length && !ui.recording) list.append(el('p', { class: 'empty' }, 'Nenhum teste gravado ainda.'));
+  panel.replaceChildren(head, list);
 }
 
 async function refreshProgram() {
@@ -1062,6 +1210,7 @@ async function openProject(load) {
   note('hint', 'Os arquivos não saem do seu computador', 'Tudo é lido e compilado aqui no navegador. Compilar gera o .amx e mostra os erros. Rodar liga o servidor simulado, mas funções de plugins (MySQL, streamer...) não são simuladas.');
   if (project.dirHandle) remember('lastDir', project.dirHandle);
   renderReopen();
+  loadTests();
   if (ui.mode === 'td') ui.tde?.open();
 }
 
@@ -1090,6 +1239,7 @@ async function closeProject({ scratch = true } = {}) {
     ui.editor.open(SCRATCH, localStorage.getItem(STORAGE_KEY) || examples[0].code);
     scheduleHints(SCRATCH);
     renderTabs();
+    loadTests();
     if (ui.mode === 'td') ui.tde?.open();
   }
   return true;
@@ -1426,6 +1576,7 @@ async function main() {
   });
   ui.editor.open(SCRATCH, code);
   scheduleHints(SCRATCH);
+  loadTests();
   renderTabs();
   ui.worker = spawnWorker();
   renderReopen();

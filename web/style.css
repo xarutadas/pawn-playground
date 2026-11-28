@@ -717,3 +717,27 @@ body.project #examples-wrap, body.project #share { display: none; }
 .var .vv { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
 .var.changed { animation: var-flash 1.2s ease-out; }
 @keyframes var-flash { from { background: rgba(226, 137, 75, .35); } to { background: transparent; } }
+
+.tests-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 14px 10px; font-family: var(--body); }
+.tests-head .input { width: 180px; font-family: var(--body); }
+.tests-help { color: var(--faint); font: 12px var(--body); }
+.rec { display: inline-flex; align-items: center; gap: 7px; font: 600 13px var(--body); color: #ff9c8f; }
+.rec i, .rec-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--sangue); display: inline-block; }
+.rec i { animation: rec-pulse 1.2s ease-in-out infinite; }
+@keyframes rec-pulse { 50% { opacity: .3; } }
+.tests-list { padding: 0 14px; font-family: var(--body); }
+.steps { margin: 6px 0 10px; padding-left: 22px; font: 12.5px/1.6 var(--mono); color: var(--muted); }
+.steps.live { color: var(--text); }
+.steps li.changed { color: var(--text); }
+.test { border: 1px solid var(--line-soft); border-radius: 8px; margin-bottom: 8px; padding: 0 12px; }
+.test summary { display: flex; align-items: center; gap: 10px; padding: 8px 0; cursor: pointer; list-style: none; font-size: 13px; }
+.test summary::-webkit-details-marker { display: none; }
+.test-status { min-width: 74px; font: 600 11px var(--body); letter-spacing: .05em; text-transform: uppercase; color: var(--faint); }
+.test.ok .test-status { color: var(--grana); }
+.test.fail .test-status { color: var(--sangue); }
+.test-actions { margin-left: auto; display: flex; gap: 12px; }
+.link.danger:hover { color: var(--sangue); }
+.diff { margin: 4px 0 6px; border-radius: 6px; overflow: hidden; }
+.diff pre { margin: 0; padding: 1px 8px; font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff pre.del { background: rgba(239, 106, 90, .08); color: #f0a69b; }
+.diff pre.add { background: rgba(111, 191, 90, .09); color: #b5e0a6; }
