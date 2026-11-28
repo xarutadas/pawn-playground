@@ -5,6 +5,7 @@ import { drawScene, hitTest, SCREEN_W, SCREEN_H } from './textdraw.js';
 import { tokenize, reachableFiles } from './tdparse.js';
 import { createTdEditor } from './tdeditor.js';
 import { parseProgram, expand, playerDims } from './vars.js';
+import { analyze } from './hints.js';
 import { fromDirectoryHandle, fromFileList, fromEntries, fromZip, entriesOf, fileOf, readText, writeToDisk, encodeText, detectSetup, isText, isSource, ext, dirname, basename, remember, recall } from './project.js';
 
 const $ = (id) => document.getElementById(id);
@@ -298,6 +299,18 @@ function logpointLine({ where, vars }) {
   const panel = $('console');
   scrollPinned(panel, () => panel.append(el('div', { class: 'line lp' }, el('time', {}, clock()),
     el('span', {}, where ? el('button', { class: 'loc', type: 'button', onclick: () => openAt(where.file, where.line) }, `${where.file}:${where.line}`) : null, ' ', text))));
+}
+
+const HINT_LIMIT = 3 * 1024 * 1024;
+const hintTimers = new Map();
+function scheduleHints(path) {
+  if (!/\.(pwn|inc|p)$/i.test(path)) return;
+  clearTimeout(hintTimers.get(path));
+  hintTimers.set(path, setTimeout(() => {
+    const text = ui.editor.text(path);
+    if (text == null || text.length > HINT_LIMIT) return;
+    try { ui.editor.setHints(path, analyze(text)); } catch {}
+  }, 500));
 }
 
 async function refreshProgram() {
@@ -917,6 +930,7 @@ async function openFile(path) {
     const { text, encoding } = await readText(entry);
     ui.encodings.set(path, encoding);
     ui.editor.open(path, text);
+    scheduleHints(path);
   } else ui.editor.open(path);
   if (!ui.tabs.includes(path)) ui.tabs.push(path);
   for (let d = dirname(path); d; d = dirname(d)) ui.expanded.add(d);
@@ -1074,6 +1088,7 @@ async function closeProject({ scratch = true } = {}) {
   $('status-right').textContent = 'Pawn 3.10.11 · compatível com SA-MP e open.mp';
   if (scratch) {
     ui.editor.open(SCRATCH, localStorage.getItem(STORAGE_KEY) || examples[0].code);
+    scheduleHints(SCRATCH);
     renderTabs();
     if (ui.mode === 'td') ui.tde?.open();
   }
@@ -1392,6 +1407,7 @@ async function main() {
     onSave: (path) => save(path),
     onGutter: (path, line) => toggleLogpoint(path, line),
     onChange(path, text) {
+      scheduleHints(path);
       if (path !== SCRATCH || ui.project) {
         renderTabs();
         if (ui.editor.dirty(path) !== ui.wasDirty?.[path]) {
@@ -1409,6 +1425,7 @@ async function main() {
     },
   });
   ui.editor.open(SCRATCH, code);
+  scheduleHints(SCRATCH);
   renderTabs();
   ui.worker = spawnWorker();
   renderReopen();

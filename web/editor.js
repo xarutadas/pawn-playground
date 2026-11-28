@@ -41,7 +41,39 @@ function loadMonaco() {
   });
 }
 
+const hintStore = new Map();
+
 function definePawn(monaco, api) {
+  monaco.languages.registerCodeActionProvider('pawn', {
+    provideCodeActions(model, range, context) {
+      const entry = hintStore.get(model.uri.toString());
+      if (!entry || entry.version !== model.getAlternativeVersionId()) return { actions: [], dispose() {} };
+      const actions = [];
+      for (const h of entry.hints) {
+        if (!h.fixes.length) continue;
+        const a = model.getPositionAt(h.s);
+        const b = model.getPositionAt(h.e);
+        if (b.lineNumber < range.startLineNumber || a.lineNumber > range.endLineNumber) continue;
+        for (const fix of h.fixes) {
+          actions.push({
+            title: fix.title,
+            kind: 'quickfix',
+            isPreferred: true,
+            diagnostics: context.markers.filter((m) => m.code === h.code),
+            edit: {
+              edits: fix.edits.map((ed) => {
+                const p = model.getPositionAt(ed.s);
+                const q = model.getPositionAt(ed.e);
+                return { resource: model.uri, textEdit: { range: new monaco.Range(p.lineNumber, p.column, q.lineNumber, q.column), text: ed.text }, versionId: model.getVersionId() };
+              }),
+            },
+          });
+        }
+      }
+      return { actions, dispose() {} };
+    },
+  }, { providedCodeActionKinds: ['quickfix'] });
+
   monaco.languages.register({ id: 'pawn', extensions: ['.pwn', '.inc'] });
   monaco.languages.setLanguageConfiguration('pawn', {
     comments: { lineComment: '//', blockComment: ['/*', '*/'] },
@@ -358,6 +390,21 @@ export async function createEditor(host, { api, onChange, onRun, onSave, onGutte
         marks.set(owner, list);
         for (const path of models.keys()) applyMarks(path);
       },
+      setHints(path, hints) {
+        const model = models.get(path);
+        if (!model) return;
+        hintStore.set(model.uri.toString(), { version: model.getAlternativeVersionId(), hints });
+        monaco.editor.setModelMarkers(model, 'hints', hints.map((h) => {
+          const a = model.getPositionAt(h.s);
+          const b = model.getPositionAt(h.e);
+          return {
+            startLineNumber: a.lineNumber, startColumn: a.column, endLineNumber: b.lineNumber, endColumn: b.column,
+            message: h.message + (h.fixes.length ? `\n\nCorreção rápida: ${h.fixes.map((f) => f.title).join(' / ')} (${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘.' : 'Ctrl+.'})` : ''),
+            severity: h.severity === 'warning' ? monaco.MarkerSeverity.Warning : monaco.MarkerSeverity.Info,
+            source: 'dica', code: h.code,
+          };
+        }));
+      },
       decorate(owner, byPath) {
         decos.set(owner, byPath);
         for (const path of models.keys()) applyDecos(path);
@@ -422,6 +469,7 @@ export async function createEditor(host, { api, onChange, onRun, onSave, onGutte
         area.setSelectionRange(pos, pos + (lines[line - 1] || '').length);
       },
       markers() {},
+      setHints() {},
       decorate() {},
       applyEdits(path, edits) {
         if (!texts.has(path)) return false;
