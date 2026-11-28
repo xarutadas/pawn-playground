@@ -43,6 +43,8 @@ const actions = {
   spawn: ({ id }) => world?.requestSpawn(id),
   kill: ({ id }) => world?.kill(id),
   admin: ({ id, value }) => world?.setAdmin(id, value),
+  clicktd: ({ id, kind, tdid }) => world?.clickTextdraw(id, kind, tdid),
+  canceltd: ({ id }) => world?.cancelSelect(id),
   dialog: ({ id, dialogid, response, listitem, inputtext }) => world?.dialogResponse(id, dialogid, response, listitem, inputtext),
 };
 

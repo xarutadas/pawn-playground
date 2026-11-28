@@ -15,6 +15,10 @@
 #define INVALID_PLAYER_ID (0xFFFF)
 #define INVALID_VEHICLE_ID (0xFFFF)
 #define NO_TEAM (255)
+#define MAX_TEXT_DRAWS (2048)
+#define MAX_PLAYER_TEXT_DRAWS (256)
+#define INVALID_TEXT_DRAW (Text:0xFFFF)
+#define INVALID_PLAYER_TEXT_DRAW (PlayerText:0xFFFF)
 
 #define DIALOG_STYLE_MSGBOX (0)
 #define DIALOG_STYLE_INPUT (1)
@@ -177,6 +181,55 @@ native EnableTirePopping(enable);
 native AllowAdminTeleport(allow);
 native SetDeathDropAmount(amount);
 
+native Text:TextDrawCreate(Float:x, Float:y, const text[]);
+native TextDrawDestroy(Text:text);
+native TextDrawLetterSize(Text:text, Float:x, Float:y);
+native TextDrawTextSize(Text:text, Float:x, Float:y);
+native TextDrawAlignment(Text:text, alignment);
+native TextDrawColor(Text:text, color);
+native TextDrawUseBox(Text:text, use);
+native TextDrawBoxColor(Text:text, color);
+native TextDrawSetShadow(Text:text, size);
+native TextDrawSetOutline(Text:text, size);
+native TextDrawBackgroundColor(Text:text, color);
+native TextDrawFont(Text:text, font);
+native TextDrawSetProportional(Text:text, set);
+native TextDrawSetSelectable(Text:text, set);
+native TextDrawShowForPlayer(playerid, Text:text);
+native TextDrawHideForPlayer(playerid, Text:text);
+native TextDrawShowForAll(Text:text);
+native TextDrawHideForAll(Text:text);
+native TextDrawSetString(Text:text, const string[]);
+native TextDrawSetPreviewModel(Text:text, modelindex);
+native TextDrawSetPreviewRot(Text:text, Float:fRotX, Float:fRotY, Float:fRotZ, Float:fZoom = 1.0);
+native TextDrawSetPreviewVehCol(Text:text, color1, color2);
+native IsValidTextDraw(Text:text);
+
+native PlayerText:CreatePlayerTextDraw(playerid, Float:x, Float:y, const text[]);
+native PlayerTextDrawDestroy(playerid, PlayerText:text);
+native PlayerTextDrawLetterSize(playerid, PlayerText:text, Float:x, Float:y);
+native PlayerTextDrawTextSize(playerid, PlayerText:text, Float:x, Float:y);
+native PlayerTextDrawAlignment(playerid, PlayerText:text, alignment);
+native PlayerTextDrawColor(playerid, PlayerText:text, color);
+native PlayerTextDrawUseBox(playerid, PlayerText:text, use);
+native PlayerTextDrawBoxColor(playerid, PlayerText:text, color);
+native PlayerTextDrawSetShadow(playerid, PlayerText:text, size);
+native PlayerTextDrawSetOutline(playerid, PlayerText:text, size);
+native PlayerTextDrawBackgroundColor(playerid, PlayerText:text, color);
+native PlayerTextDrawFont(playerid, PlayerText:text, font);
+native PlayerTextDrawSetProportional(playerid, PlayerText:text, set);
+native PlayerTextDrawSetSelectable(playerid, PlayerText:text, set);
+native PlayerTextDrawShow(playerid, PlayerText:text);
+native PlayerTextDrawHide(playerid, PlayerText:text);
+native PlayerTextDrawSetString(playerid, PlayerText:text, const string[]);
+native PlayerTextDrawSetPreviewModel(playerid, PlayerText:text, modelindex);
+native PlayerTextDrawSetPreviewRot(playerid, PlayerText:text, Float:fRotX, Float:fRotY, Float:fRotZ, Float:fZoom = 1.0);
+native PlayerTextDrawSetPreviewVehCol(playerid, PlayerText:text, color1, color2);
+native IsValidPlayerTextDraw(playerid, PlayerText:text);
+
+native SelectTextDraw(playerid, hovercolor);
+native CancelSelectTextDraw(playerid);
+
 forward OnGameModeInit();
 forward OnGameModeExit();
 forward OnPlayerConnect(playerid);
@@ -194,3 +247,5 @@ forward OnPlayerExitVehicle(playerid, vehicleid);
 forward OnVehicleSpawn(vehicleid);
 forward OnVehicleDeath(vehicleid, killerid);
 forward OnRconCommand(cmd[]);
+forward OnPlayerClickTextDraw(playerid, Text:clickedid);
+forward OnPlayerClickPlayerTextDraw(playerid, PlayerText:playertextid);

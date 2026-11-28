@@ -1,7 +1,11 @@
 import { createVM, sampFormat } from './playground.js';
+import { newTextdraw } from './textdraw.js';
 
 export const MAX_PLAYERS = 50;
 export const INVALID_PLAYER_ID = 0xffff;
+export const INVALID_TEXT_DRAW = 0xffff;
+const MAX_GLOBAL_TD = 2048;
+const MAX_PLAYER_TD = 256;
 
 const PLAYER_STATE = { NONE: 0, ONFOOT: 1, DRIVER: 2, WASTED: 7, SPAWNED: 8 };
 const PLAYER_COLORS = [0xff8c13ff, 0xc715ffff, 0x20b2aaff, 0xdc143cff, 0x6495edff, 0xf0e68cff, 0x778899ff, 0xff1493ff, 0xf4a460ff, 0xee82eeff, 0xffd720ff, 0x8b4513ff, 0x4949a0ff, 0x148b8bff, 0x14ff7fff, 0x556b2fff];
@@ -15,6 +19,8 @@ export async function createWorld(emit, { cwd } = {}) {
   const timers = new Map();
   const svars = new Map();
   const classes = [];
+  const globalTds = new Map();
+  const globalShown = new Map();
   const queue = [];
   let timerSeq = 0;
   let vehicleSeq = 0;
@@ -28,8 +34,16 @@ export async function createWorld(emit, { cwd } = {}) {
   const player = (id) => players.get(id) || null;
   const later = (fn) => queue.push(fn);
 
+  const visibleFor = (pl) => {
+    const list = [];
+    for (const [id, td] of globalTds) if (globalShown.get(id)?.has(pl.id)) list.push({ ...td, id, kind: 'global' });
+    for (const [id, td] of pl.tds) if (td.shown) list.push({ ...td, id, kind: 'player' });
+    return list;
+  };
+
   const snapshot = () => ({
-    players: [...players.values()].map(({ pvars, dialog, ...p }) => ({ ...p, dialog, pvars: Object.fromEntries(pvars) })),
+    players: [...players.values()].map(({ pvars, dialog, tds, ...p }) => ({ ...p, dialog, pvars: Object.fromEntries(pvars), textdraws: visibleFor(players.get(p.id)), tdCount: tds.size })),
+    globalTextdraws: globalTds.size,
     vehicles: vehicles.size,
     timers: timers.size,
     gamemodeText,
@@ -84,6 +98,7 @@ export async function createWorld(emit, { cwd } = {}) {
       id, name, color: PLAYER_COLORS[id % PLAYER_COLORS.length], money: 0, score: 0, health: 100, armour: 0,
       x: 0, y: 0, z: 3, angle: 0, interior: 0, world: 0, skin: 0, team: 255, wanted: 0, weapon: 0,
       state: PLAYER_STATE.NONE, vehicle: 0, admin: false, controllable: true, spawn: null, dialog: null, pvars: new Map(),
+      tds: new Map(), tdSelect: null,
     });
     log(`[join] ${name} has joined the server (${id}:127.0.0.1)`);
     fire('OnPlayerConnect', id);
@@ -97,6 +112,7 @@ export async function createWorld(emit, { cwd } = {}) {
     if (!p) return;
     fire('OnPlayerDisconnect', id, reason);
     players.delete(id);
+    for (const set of globalShown.values()) set.delete(id);
     log(`[part] ${p.name} has left the server (${id}:${reason})`);
     emit('dialog', { playerid: id, dialog: null });
     settle();
@@ -372,7 +388,96 @@ export async function createWorld(emit, { cwd } = {}) {
     DeleteSVar: (p) => (svars.delete(vm.string(p[1])) ? 1 : 0),
 
     sscanf: (p) => sscanf(p),
+
+    TextDrawCreate(p) {
+      let id = 0;
+      while (globalTds.has(id)) id++;
+      if (id >= MAX_GLOBAL_TD) return INVALID_TEXT_DRAW;
+      globalTds.set(id, newTextdraw({ x: F(p, 1), y: F(p, 2), text: vm.string(p[3]) }));
+      return id;
+    },
+    TextDrawDestroy(p) {
+      globalShown.delete(p[1]);
+      return globalTds.delete(p[1]) ? 1 : 0;
+    },
+    TextDrawShowForPlayer(p) {
+      if (!globalTds.has(p[2]) || !players.has(p[1])) return 0;
+      if (!globalShown.has(p[2])) globalShown.set(p[2], new Set());
+      globalShown.get(p[2]).add(p[1]);
+      return 1;
+    },
+    TextDrawHideForPlayer(p) {
+      globalShown.get(p[2])?.delete(p[1]);
+      return globalTds.has(p[2]) ? 1 : 0;
+    },
+    TextDrawShowForAll(p) {
+      if (!globalTds.has(p[1])) return 0;
+      globalShown.set(p[1], new Set(players.keys()));
+      return 1;
+    },
+    TextDrawHideForAll(p) {
+      globalShown.delete(p[1]);
+      return globalTds.has(p[1]) ? 1 : 0;
+    },
+    TextDrawIsVisibleForPlayer: (p) => (globalShown.get(p[2])?.has(p[1]) ? 1 : 0),
+    IsValidTextDraw: (p) => (globalTds.has(p[1]) ? 1 : 0),
+    TextDrawIsValid: (p) => (globalTds.has(p[1]) ? 1 : 0),
+
+    CreatePlayerTextDraw: ok((pl, p) => {
+      let id = 0;
+      while (pl.tds.has(id)) id++;
+      if (id >= MAX_PLAYER_TD) return INVALID_TEXT_DRAW;
+      pl.tds.set(id, { ...newTextdraw({ x: F(p, 2), y: F(p, 3), text: vm.string(p[4]) }), shown: false });
+      return id;
+    }),
+    PlayerTextDrawDestroy: ok((pl, p) => (pl.tds.delete(p[2]) ? 1 : 0)),
+    PlayerTextDrawShow: ok((pl, p) => { const td = pl.tds.get(p[2]); if (!td) return 0; td.shown = true; return 1; }),
+    PlayerTextDrawHide: ok((pl, p) => { const td = pl.tds.get(p[2]); if (!td) return 0; td.shown = false; return 1; }),
+    IsValidPlayerTextDraw: ok((pl, p) => (pl.tds.has(p[2]) ? 1 : 0)),
+    PlayerTextDrawIsValid: ok((pl, p) => (pl.tds.has(p[2]) ? 1 : 0)),
+    PlayerTextDrawIsVisible: ok((pl, p) => (pl.tds.get(p[2])?.shown ? 1 : 0)),
+    IsPlayerTextDrawVisible: ok((pl, p) => (pl.tds.get(p[2])?.shown ? 1 : 0)),
+
+    SelectTextDraw: ok((pl, p) => ((pl.tdSelect = p[2] >>> 0), 1)),
+    CancelSelectTextDraw: ok((pl) => ((pl.tdSelect = null), 1)),
   };
+
+  const TD_PROPS = {
+    LetterSize: (td, p, i) => Object.assign(td, { letterW: F(p, i), letterH: F(p, i + 1) }),
+    TextSize: (td, p, i) => Object.assign(td, { textW: F(p, i), textH: F(p, i + 1) }),
+    Alignment: (td, p, i) => (td.align = p[i]),
+    Color: (td, p, i) => (td.color = p[i] >>> 0),
+    UseBox: (td, p, i) => (td.box = !!p[i]),
+    BoxColor: (td, p, i) => (td.boxColor = p[i] >>> 0),
+    SetShadow: (td, p, i) => (td.shadow = p[i]),
+    SetOutline: (td, p, i) => (td.outline = p[i]),
+    BackgroundColor: (td, p, i) => (td.bgColor = p[i] >>> 0),
+    Font: (td, p, i) => (td.font = p[i]),
+    SetProportional: (td, p, i) => (td.proportional = !!p[i]),
+    SetSelectable: (td, p, i) => (td.selectable = !!p[i]),
+    SetString: (td, p, i) => (td.text = vm.string(p[i])),
+    SetPreviewModel: (td, p, i) => (td.model = p[i]),
+    SetPreviewRot: (td, p, i) => Object.assign(td, { rotX: F(p, i), rotY: F(p, i + 1), rotZ: F(p, i + 2), zoom: p.length > i + 3 ? F(p, i + 3) : 1 }),
+    SetPreviewVehCol: (td, p, i) => Object.assign(td, { vc1: p[i], vc2: p[i + 1] }),
+  };
+  TD_PROPS.Colour = TD_PROPS.Color;
+  TD_PROPS.BoxColour = TD_PROPS.BoxColor;
+  TD_PROPS.BackgroundColour = TD_PROPS.BackgroundColor;
+  TD_PROPS.SetPreviewVehicleColours = TD_PROPS.SetPreviewVehCol;
+  for (const [name, set] of Object.entries(TD_PROPS)) {
+    natives['TextDraw' + name] = (p) => {
+      const td = globalTds.get(p[1]);
+      if (!td) return 0;
+      set(td, p, 2);
+      return 1;
+    };
+    natives['PlayerTextDraw' + name] = (p) => {
+      const td = players.get(p[1])?.tds.get(p[2]);
+      if (!td) return 0;
+      set(td, p, 3);
+      return 1;
+    };
+  }
 
   for (const name of ['SetPlayerTime', 'SetWorldTime', 'SetWeather', 'SetPlayerWeather', 'PlayerPlaySound', 'ShowPlayerMarkers',
     'ShowNameTags', 'UsePlayerPedAnims', 'DisableInteriorEnterExits', 'EnableStuntBonusForAll', 'SetPlayerCameraPos',
@@ -496,6 +601,20 @@ export async function createWorld(emit, { cwd } = {}) {
     requestSpawn,
     kill: (id) => kill(id),
     dialogResponse,
+    clickTextdraw(id, kind, tdid) {
+      const pl = player(id);
+      if (!pl || pl.tdSelect === null) return;
+      if (kind === 'player') fire('OnPlayerClickPlayerTextDraw', id, tdid);
+      else fire('OnPlayerClickTextDraw', id, tdid);
+      settle();
+    },
+    cancelSelect(id) {
+      const pl = player(id);
+      if (!pl || pl.tdSelect === null) return;
+      pl.tdSelect = null;
+      fire('OnPlayerClickTextDraw', id, INVALID_TEXT_DRAW);
+      settle();
+    },
     setAdmin(id, value) {
       const pl = player(id);
       if (pl) pl.admin = !!value;
