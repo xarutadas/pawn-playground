@@ -696,3 +696,24 @@ body.project #examples-wrap, body.project #share { display: none; }
   .tdw-side { max-height: 260px; border-right: 0; }
   .modes button { padding: 3px 8px; }
 }
+
+.cov-toggle { padding: 0 6px 0 14px; color: var(--faint); }
+.cov-toggle[aria-pressed='true'] { color: var(--grana); }
+.cov-hit { background: var(--grana); width: 3px !important; margin-left: 4px; border-radius: 2px; }
+.cov-miss { background: rgba(239, 106, 90, .55); width: 3px !important; margin-left: 4px; border-radius: 2px; }
+.lp-glyph { cursor: pointer; }
+.lp-glyph::before { content: ''; display: block; width: 9px; height: 9px; margin: 6px 0 0 5px; transform: rotate(45deg); border-radius: 2px; background: var(--smog); box-shadow: 0 0 0 2px rgba(226, 137, 75, .25); }
+.monaco-editor .margin-view-overlays .cgmr { cursor: pointer; }
+.line.lp > span { color: #f2c9a6; }
+.line.lp .loc { margin-right: 8px; color: var(--smog); }
+
+.vars { padding: 2px 14px 10px; border-bottom: 1px solid var(--line-soft); margin-bottom: 4px; }
+.vars-head { display: flex; align-items: center; gap: 10px; margin: 6px 0 4px; }
+.vars-head h3 { margin: 0; font: 600 11px var(--body); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.vars-head .input { margin-left: auto; width: 170px; padding: 3px 8px; font-family: var(--body); font-size: 12px; }
+.vars h4 { margin: 8px 0 2px; font: 600 11.5px var(--body); color: var(--samp); }
+.var { display: flex; justify-content: space-between; gap: 12px; padding: 2px 6px; margin: 0 -6px; border-radius: 4px; border-bottom: 1px solid var(--line-soft); }
+.var .vn { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.var .vv { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
+.var.changed { animation: var-flash 1.2s ease-out; }
+@keyframes var-flash { from { background: rgba(226, 137, 75, .35); } to { background: transparent; } }

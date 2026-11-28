@@ -4,6 +4,7 @@ import { createEditor, parseIncludes } from './editor.js';
 import { drawScene, hitTest, SCREEN_W, SCREEN_H } from './textdraw.js';
 import { tokenize, reachableFiles } from './tdparse.js';
 import { createTdEditor } from './tdeditor.js';
+import { parseProgram, expand, playerDims } from './vars.js';
 import { fromDirectoryHandle, fromFileList, fromEntries, fromZip, entriesOf, fileOf, readText, writeToDisk, encodeText, detectSetup, isText, isSource, ext, dirname, basename, remember, recall } from './project.js';
 
 const $ = (id) => document.getElementById(id);
@@ -78,6 +79,14 @@ const ui = {
   tdHover: null,
   mode: 'code',
   tde: null,
+  program: null,
+  coverage: false,
+  logpoints: new Map(),
+  varsPrev: new Map(),
+  varsTimer: 0,
+  covTimer: 0,
+  varsBlock: null,
+  lpWarned: false,
 };
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -119,6 +128,8 @@ function post(type, data = {}) {
 function spawnWorker() {
   const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
   worker.onmessage = ({ data }) => handle(data.type, data.data);
+  worker.postMessage({ type: 'logpoints', list: logpointList() });
+  worker.postMessage({ type: 'coverage', on: ui.coverage });
   worker.onerror = (e) => {
     e.preventDefault();
     note('error', 'Falha ao iniciar o servidor', e.message || 'Recarregue a página e tente de novo.');
@@ -217,7 +228,18 @@ function handle(type, data) {
       ui.running = true;
       ui.snapshot = data;
       setRunState('idle');
+      scheduleVars();
+      scheduleCoverage();
       return renderAll();
+    case 'vars': return renderVars(data);
+    case 'coverage': return applyCoverage(data);
+    case 'logpoint': return logpointLine(data);
+    case 'logpoints':
+      if (data.set < data.total && !ui.lpWarned && ui.running) {
+        ui.lpWarned = true;
+        note('hint', 'Ponto de log sem código', 'Algum ponto de log está numa linha sem instrução (vazia, chave ou declaração). Coloque numa linha com código.');
+      }
+      return;
     case 'console': return data.kind === 'hint' ? note('hint', 'Dica', data.text) : line(data.text, data.kind);
     case 'chat': {
       const list = ui.chats.get(data.to) || [];
@@ -246,7 +268,103 @@ function handle(type, data) {
   }
 }
 
+function logpointList() {
+  const list = [];
+  for (const [file, lines] of ui.logpoints) for (const line of lines) list.push({ file, line });
+  return list;
+}
+
+function renderLogpoints() {
+  const byPath = {};
+  for (const [file, lines] of ui.logpoints) {
+    byPath[file] = [...lines].map((line) => ({ line, glyph: 'lp-glyph', hover: 'Ponto de log: quando esta linha rodar, as variáveis locais aparecem no console. Clique para remover.' }));
+  }
+  ui.editor.decorate('logpoints', byPath);
+}
+
+function toggleLogpoint(path, line) {
+  if (!ui.logpoints.has(path)) ui.logpoints.set(path, new Set());
+  const set = ui.logpoints.get(path);
+  if (set.has(line)) set.delete(line); else set.add(line);
+  if (!set.size) ui.logpoints.delete(path);
+  ui.lpWarned = false;
+  renderLogpoints();
+  post('logpoints', { list: logpointList() });
+}
+
+function logpointLine({ where, vars }) {
+  const parts = ui.program ? vars.flatMap((v) => expand(v, ui.program)) : vars.map((v) => ({ name: v.name, value: String(v.value) }));
+  const text = parts.length ? parts.map((r) => `${r.name} = ${r.value}`).join('   ') : 'sem variáveis locais aqui';
+  const panel = $('console');
+  scrollPinned(panel, () => panel.append(el('div', { class: 'line lp' }, el('time', {}, clock()),
+    el('span', {}, where ? el('button', { class: 'loc', type: 'button', onclick: () => openAt(where.file, where.line) }, `${where.file}:${where.line}`) : null, ' ', text))));
+}
+
+async function refreshProgram() {
+  try {
+    ui.program = parseProgram(await tdHost.loadSources());
+  } catch {
+    ui.program = null;
+  }
+}
+
+function scheduleVars() {
+  if ($('inspector').hidden || !ui.running) return;
+  clearTimeout(ui.varsTimer);
+  ui.varsTimer = setTimeout(() => post('vars', { id: ui.selected ?? -1, playerDims: ui.program ? playerDims(ui.program) : [50, 100, 200, 300, 500, 1000] }), 120);
+}
+
+function scheduleCoverage() {
+  if (!ui.coverage || !ui.running) return;
+  clearTimeout(ui.covTimer);
+  ui.covTimer = setTimeout(() => post('covget'), 200);
+}
+
+function applyCoverage(map) {
+  if (!ui.coverage) return;
+  const byPath = {};
+  for (const [path, lines] of Object.entries(map)) {
+    byPath[path] = Object.entries(lines).map(([line, n]) => ({ line: +line, lines: n ? 'cov-hit' : 'cov-miss', lineHover: n ? `Executou ${n} ${n === 1 ? 'vez' : 'vezes'}` : 'Ainda não executou' }));
+  }
+  ui.editor.decorate('coverage', byPath);
+}
+
+function varsBlock() {
+  if (ui.varsBlock) return ui.varsBlock;
+  const filter = el('input', { class: 'input', type: 'search', placeholder: 'Filtrar variáveis', 'aria-label': 'Filtrar variáveis' });
+  const body = el('div', { class: 'vars-body' });
+  ui.varsBlock = el('section', { class: 'vars' }, el('div', { class: 'vars-head' }, el('h3', {}, 'Variáveis'), filter), body);
+  ui.varsBlock.body = body;
+  ui.varsBlock.filter = filter;
+  filter.addEventListener('input', () => ui.varsLast && renderVars(ui.varsLast, false));
+  return ui.varsBlock;
+}
+
+function renderVars(data, flash = true) {
+  ui.varsLast = data;
+  const block = varsBlock();
+  const q = block.filter.value.trim().toLowerCase();
+  const own = ui.program?.globals;
+  const list = data.list.filter((v) => !own || own.has(v.name));
+  const rows = list.flatMap((v) => expand(v, ui.program || { enums: new Map() }).map((r) => ({ ...r, player: v.pick !== null && v.pick !== undefined })));
+  const shown = rows.filter((r) => !q || r.name.toLowerCase().includes(q));
+  const p = selectedPlayer();
+  const section = (title, items) => items.length ? [el('h4', {}, title), ...items.map((r) => {
+    const changed = flash && ui.varsPrev.has(r.name) && ui.varsPrev.get(r.name) !== r.value;
+    return el('div', { class: `var${changed ? ' changed' : ''}` }, el('span', { class: 'vn', title: r.name }, r.name), el('span', { class: 'vv', title: r.value }, r.value));
+  })] : [];
+  const playerRows = shown.filter((r) => r.player);
+  const globalRows = shown.filter((r) => !r.player);
+  block.body.replaceChildren(
+    ...section(p ? `Do jogador ${p.name} (${p.id})` : 'Do jogador', playerRows),
+    ...section('Globais', globalRows),
+    ...(shown.length ? [] : [el('p', { class: 'empty' }, rows.length ? 'Nenhuma variável com esse nome.' : 'Nenhuma variável global no código ainda.')]),
+  );
+  for (const r of rows) ui.varsPrev.set(r.name, r.value);
+}
+
 function onCompiled({ ok, messages, amx, ms, name }) {
+  if (ok) refreshProgram();
   ui.compiled = true;
   ui.amx = ok ? amx : null;
   ui.compiledName = name || 'gamemode.amx';
@@ -594,7 +712,7 @@ function renderInspector() {
   row('Jogadores', s.players.length);
   row('Timers ativos', s.timers);
   row('Veículos', s.vehicles);
-  panel.append(grid);
+  panel.append(varsBlock(), grid);
 }
 
 function renderStatus() {
@@ -605,6 +723,7 @@ function renderStatus() {
 }
 
 function selectTab(name) {
+  if (name === 'inspector') setTimeout(scheduleVars);
   for (const tab of document.querySelectorAll('.dock [role="tab"]')) {
     const on = tab.getAttribute('aria-controls') === name;
     tab.setAttribute('aria-selected', String(on));
@@ -1073,6 +1192,15 @@ async function setMode(mode) {
 
 function bind() {
   $('mode-code').addEventListener('click', () => setMode('code'));
+  $('cov-toggle').addEventListener('click', () => {
+    ui.coverage = !ui.coverage;
+    $('cov-toggle').setAttribute('aria-pressed', String(ui.coverage));
+    post('coverage', { on: ui.coverage });
+    if (ui.coverage) {
+      scheduleCoverage();
+      if (!ui.running) flash('Cobertura ligada: rode o código para ver as linhas executadas');
+    } else ui.editor.decorate('coverage', {});
+  });
   $('mode-td').addEventListener('click', () => setMode('td'));
   $('run').addEventListener('click', () => run());
   $('compile').addEventListener('click', () => run(true));
@@ -1262,6 +1390,7 @@ async function main() {
     api: parseIncludes(includes),
     onRun: () => run(),
     onSave: (path) => save(path),
+    onGutter: (path, line) => toggleLogpoint(path, line),
     onChange(path, text) {
       if (path !== SCRATCH || ui.project) {
         renderTabs();

@@ -299,6 +299,7 @@ assert.ok(lp, 'ponto de log não disparou');
 const locals = Object.fromEntries(lp[1].vars.flatMap((v) => expand(v, program)).map((r) => [r.name, r.value]));
 assert.strictEqual(locals.valor, '21');
 assert.strictEqual(locals.dobro, '42.0');
+assert.strictEqual(locals.params, '"21"');
 assert.strictEqual(lp[1].where.line, varSrc.split('\n').findIndex((l) => l.includes('Total += valor')) + 1);
 const cov = vw.coverage()['gamemode.pwn'];
 const covLine = (txt) => cov[varSrc.split('\n').findIndex((l) => l.includes(txt)) + 1];

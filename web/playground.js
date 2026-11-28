@@ -225,7 +225,7 @@ export async function createVM({ natives, onError, onLogpoint = () => {}, cwd = 
 
   function readArray(addr, dims, pick) {
     if (dims.length <= 1) {
-      const n = Math.min(dims[0] || 1, ARRAY_LIMIT);
+      const n = dims[0] > 0 ? Math.min(dims[0], ARRAY_LIMIT) : 128;
       const p = m._pg_addr(addr) >> 2;
       return Array.from(heap().subarray(p, p + n));
     }
@@ -258,6 +258,10 @@ export async function createVM({ natives, onError, onLogpoint = () => {}, cwd = 
 
   vm.readGlobals = (pickFor) => vm.globals().map((sym) => {
     const pick = pickFor(sym);
+    if (pick !== null && pick !== undefined && sym.ident === 3 && sym.dims.length === 1) {
+      const ok = pick >= 0 && pick < sym.dims[0];
+      return { ...describe(sym), ident: 1, pick, value: ok ? vm.cell(sym.address + pick * 4) : null };
+    }
     return { ...describe(sym), pick, value: vm.readSymbol(sym, sym.address, pick) };
   });
 

@@ -219,7 +219,7 @@ const LANGUAGES = {
 };
 const languageOf = (path) => LANGUAGES[path.slice(path.lastIndexOf('.') + 1).toLowerCase()] || 'plaintext';
 
-export async function createEditor(host, { api, onChange, onRun, onSave }) {
+export async function createEditor(host, { api, onChange, onRun, onSave, onGutter = () => {} }) {
   const marks = new Map();
   try {
     const monaco = await loadMonaco();
@@ -246,8 +246,37 @@ export async function createEditor(host, { api, onChange, onRun, onSave }) {
       colorDecorators: true,
       guides: { indentation: true, bracketPairs: false },
       bracketPairColorization: { enabled: false },
+      glyphMargin: true,
     });
     const models = new Map();
+    const decos = new Map();
+    const decoIds = new Map();
+    const applyDecos = (path) => {
+      const model = models.get(path);
+      if (!model) return;
+      for (const [owner, byPath] of decos) {
+        const key = `${owner}|${path}`;
+        const list = (byPath[path] || []).filter((d) => d.line >= 1 && d.line <= model.getLineCount()).map((d) => ({
+          range: new monaco.Range(d.line, 1, d.line, 1),
+          options: {
+            isWholeLine: true,
+            linesDecorationsClassName: d.lines || undefined,
+            glyphMarginClassName: d.glyph || undefined,
+            className: d.cls || undefined,
+            glyphMarginHoverMessage: d.hover ? { value: d.hover } : undefined,
+            hoverMessage: d.lineHover ? { value: d.lineHover } : undefined,
+            stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+          },
+        }));
+        decoIds.set(key, model.deltaDecorations(decoIds.get(key) || [], list));
+      }
+    };
+    editor.onMouseDown((e) => {
+      const t = e.target.type;
+      if ((t === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || t === monaco.editor.MouseTargetType.GUTTER_LINE_DECORATIONS) && active && e.target.position) {
+        onGutter(active, e.target.position.lineNumber);
+      }
+    });
     const views = new Map();
     const saved = new Map();
     const original = new Map();
@@ -277,6 +306,7 @@ export async function createEditor(host, { api, onChange, onRun, onSave }) {
           original.set(path, model.getAlternativeVersionId());
           model.onDidChangeContent(() => onChange(path, model.getValue()));
           applyMarks(path);
+          applyDecos(path);
         }
         if (active && models.has(active)) views.set(active, editor.saveViewState());
         active = path;
@@ -303,7 +333,7 @@ export async function createEditor(host, { api, onChange, onRun, onSave }) {
       },
       closeAll() {
         for (const model of models.values()) model.dispose();
-        models.clear(); views.clear(); saved.clear(); original.clear();
+        models.clear(); views.clear(); saved.clear(); original.clear(); decoIds.clear();
         active = null;
         editor.setModel(null);
       },
@@ -327,6 +357,10 @@ export async function createEditor(host, { api, onChange, onRun, onSave }) {
       markers(owner, list) {
         marks.set(owner, list);
         for (const path of models.keys()) applyMarks(path);
+      },
+      decorate(owner, byPath) {
+        decos.set(owner, byPath);
+        for (const path of models.keys()) applyDecos(path);
       },
       applyEdits(path, edits) {
         const model = models.get(path);
@@ -388,6 +422,7 @@ export async function createEditor(host, { api, onChange, onRun, onSave }) {
         area.setSelectionRange(pos, pos + (lines[line - 1] || '').length);
       },
       markers() {},
+      decorate() {},
       applyEdits(path, edits) {
         if (!texts.has(path)) return false;
         let out = texts.get(path);
