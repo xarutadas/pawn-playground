@@ -192,7 +192,8 @@ public OnGameModeInit()
 `;
 const parsed = parseSources([['gm.pwn', tdSrc]]);
 assert.strictEqual(parsed.tds.length, 3);
-assert.deepStrictEqual(parsed.groups.map((g) => [g.base, g.func, g.tds.length, g.kind]), [['Corrida', 'CriarCorrida', 2, 'player'], ['Titulo', 'OnGameModeInit', 1, 'global']]);
+assert.deepStrictEqual(parsed.groups.map((g) => [g.label, g.func, g.tds.length, g.kind, g.indexed]), [['Corrida', 'CriarCorrida', 2, 'player', true], ['OnGameModeInit', 'OnGameModeInit', 1, 'global', false]]);
+assert.strictEqual(nextHandle(parsed.groups[1]), null);
 const [c0, c1, tit] = parsed.tds;
 assert.strictEqual(c0.values.boxColor, 0x000000aa);
 assert.strictEqual(c0.values.align, 2);
@@ -221,7 +222,8 @@ const reparsed = parseSources([['gm.pwn', changed]]).tds;
 for (const k of ['x', 'color', 'align', 'selectable', 'letterH']) assert.ok(Math.abs(reparsed[0].values[k] - next0[k]) < 1e-6 || reparsed[0].values[k] === next0[k], k);
 assert.strictEqual(reparsed[2].values.text, 'Nova "frase"');
 const h = hunks(tdSrc, [...d0.edits, ...dt.edits]);
-assert.ok(h.length >= 2 && h.every((x) => x.before.length && x.after.length));
+assert.ok(h.length >= 2 && h.every((x) => x.lines.some((l) => l.t === '+')));
+assert.ok(h[0].lines.some((l) => l.t === ' '));
 
 const group = parsed.groups[0];
 const nh = nextHandle(group);

@@ -2,6 +2,8 @@ import { examples } from './examples.js';
 import { loadIncludes } from './includes.js';
 import { createEditor, parseIncludes } from './editor.js';
 import { drawScene, hitTest, SCREEN_W, SCREEN_H } from './textdraw.js';
+import { tokenize, reachableFiles } from './tdparse.js';
+import { createTdEditor } from './tdeditor.js';
 import { fromDirectoryHandle, fromFileList, fromEntries, fromZip, entriesOf, fileOf, readText, writeToDisk, encodeText, detectSetup, isText, isSource, ext, dirname, basename, remember, recall } from './project.js';
 
 const $ = (id) => document.getElementById(id);
@@ -74,6 +76,8 @@ const ui = {
   encodings: new Map(),
   closeArmed: 0,
   tdHover: null,
+  mode: 'code',
+  tde: null,
 };
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -925,6 +929,7 @@ async function openProject(load) {
   note('hint', 'Os arquivos não saem do seu computador', 'Tudo é lido e compilado aqui no navegador. Compilar gera o .amx e mostra os erros. Rodar liga o servidor simulado, mas funções de plugins (MySQL, streamer...) não são simuladas.');
   if (project.dirHandle) remember('lastDir', project.dirHandle);
   renderReopen();
+  if (ui.mode === 'td') ui.tde?.open();
 }
 
 async function closeProject({ scratch = true } = {}) {
@@ -951,6 +956,7 @@ async function closeProject({ scratch = true } = {}) {
   if (scratch) {
     ui.editor.open(SCRATCH, localStorage.getItem(STORAGE_KEY) || examples[0].code);
     renderTabs();
+    if (ui.mode === 'td') ui.tde?.open();
   }
   return true;
 }
@@ -988,7 +994,86 @@ async function renderReopen() {
   }, `Reabrir ${handle.name}`));
 }
 
+function toast(kind, title, text) {
+  const node = el('div', { class: `toast ${kind === 'error' ? 'error' : ''}`, role: kind === 'error' ? 'alert' : 'status' }, el('strong', {}, title), text ? el('p', {}, text) : null);
+  $('toasts').append(node);
+  setTimeout(() => node.remove(), kind === 'error' ? 9000 : 6000);
+}
+
+const tdHost = {
+  async loadSources() {
+    if (!ui.project) return [[SCRATCH, ui.editor.text(SCRATCH) ?? '']];
+    if (!ui.setup.main) return [];
+    const texts = new Map();
+    const read = async (path) => {
+      if (texts.has(path)) return texts.get(path);
+      let text = null;
+      if (ui.editor.has(path)) text = ui.editor.text(path);
+      else {
+        const entry = ui.project.files.get(path);
+        if (entry && isText(entry)) {
+          const r = await readText(entry);
+          ui.encodings.set(path, r.encoding);
+          text = r.text;
+        }
+      }
+      texts.set(path, text);
+      return text;
+    };
+    const files = await reachableFiles(ui.setup.main, async (p) => {
+      const t = await read(p);
+      return t == null ? null : tokenize(t);
+    }, (p) => ui.project.files.has(p), ui.setup.includeDirs);
+    return files.filter((f) => texts.get(f) != null).map((f) => [f, texts.get(f)]);
+  },
+  newGroupTarget: () => (ui.project ? ui.setup.main : SCRATCH),
+  async applyFileEdits(file, edits) {
+    if (!ui.project) return ui.editor.applyEdits(SCRATCH, edits);
+    if (!ui.editor.has(file) && !(await openFile(file))) return false;
+    if (!ui.tabs.includes(file)) ui.tabs.push(file);
+    const ok = ui.editor.applyEdits(file, edits);
+    renderTabs();
+    renderTree();
+    return ok;
+  },
+  openAt(file, line) {
+    setMode('code');
+    openAt(file, line);
+  },
+  notify(kind, title, text) {
+    toast(kind, title, text);
+    note(kind === 'error' ? 'error' : 'hint', title, text);
+  },
+  canSave: () => !!ui.project && ui.project.source === 'disk',
+  unsavedFiles: () => (ui.project ? ui.tabs.filter((p) => ui.editor.dirty(p)) : []),
+  async saveFiles(files) {
+    for (const f of files) await save(f);
+  },
+};
+
+async function setMode(mode) {
+  if (mode === ui.mode || !ui.editor) return;
+  ui.mode = mode;
+  $('mode-code').setAttribute('aria-selected', String(mode === 'code'));
+  $('mode-td').setAttribute('aria-selected', String(mode === 'td'));
+  document.querySelector('main.layout').hidden = mode !== 'code';
+  $('td-workspace').hidden = mode !== 'td';
+  if (mode === 'td') {
+    ui.tde ??= createTdEditor($('td-workspace'), tdHost);
+    try {
+      await ui.tde.open();
+    } catch (e) {
+      toast('error', 'Não foi possível ler os textdraws', e.message);
+    }
+  } else {
+    ui.editor.layout();
+    ui.editor.focus();
+  }
+}
+
 function bind() {
+  $('mode-code').addEventListener('click', () => setMode('code'));
+  $('mode-td').addEventListener('click', () => setMode('td'));
   $('run').addEventListener('click', () => run());
   $('compile').addEventListener('click', () => run(true));
   $('download').addEventListener('click', () => {
@@ -1150,7 +1235,7 @@ function bind() {
       save(ui.editor?.active());
     } else if (e.key === 'Escape' && !typing && selectedPlayer()?.tdSelect != null) {
       post('canceltd', { id: ui.selected });
-    } else if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 't' || e.key === 'T') && !$('chat-input').disabled) {
+    } else if (ui.mode === 'code' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 't' || e.key === 'T') && !$('chat-input').disabled) {
       e.preventDefault();
       $('chat-input').focus();
     }

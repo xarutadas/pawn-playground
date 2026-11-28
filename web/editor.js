@@ -328,7 +328,21 @@ export async function createEditor(host, { api, onChange, onRun, onSave }) {
         marks.set(owner, list);
         for (const path of models.keys()) applyMarks(path);
       },
+      applyEdits(path, edits) {
+        const model = models.get(path);
+        if (!model) return false;
+        const ops = edits.map((ed) => {
+          const a = model.getPositionAt(ed.s);
+          const b = model.getPositionAt(ed.e);
+          return { range: new monaco.Range(a.lineNumber, a.column, b.lineNumber, b.column), text: ed.text, forceMoveMarkers: true };
+        });
+        model.pushStackElement();
+        model.pushEditOperations([], ops, () => null);
+        model.pushStackElement();
+        return true;
+      },
       focus: () => editor.focus(),
+      layout: () => editor.layout(),
     };
     return api_;
   } catch {
@@ -374,7 +388,17 @@ export async function createEditor(host, { api, onChange, onRun, onSave }) {
         area.setSelectionRange(pos, pos + (lines[line - 1] || '').length);
       },
       markers() {},
+      applyEdits(path, edits) {
+        if (!texts.has(path)) return false;
+        let out = texts.get(path);
+        for (const ed of [...edits].sort((a, b) => b.s - a.s)) out = out.slice(0, ed.s) + ed.text + out.slice(ed.e);
+        texts.set(path, out);
+        if (active === path) area.value = out;
+        onChange(path, out);
+        return true;
+      },
       focus: () => area.focus(),
+      layout() {},
     };
   }
 }

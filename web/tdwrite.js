@@ -136,6 +136,7 @@ export function createBlock(td, values, style) {
 }
 
 export function nextHandle(group, extra = 0) {
+  if (group.indexed === false) return null;
   const last = group.tds[group.tds.length - 1];
   const m = /^(.*\[)\s*(\d+)\s*(\]\s*)$/.exec(last.handleText.trim());
   if (!m) return null;
@@ -197,6 +198,18 @@ export function hunks(src, edits, context = 1) {
     const before = src.slice(s, e);
     const local = g.edits.map((ed) => ({ ...ed, s: ed.s - s, e: ed.e - s }));
     const after = applyEdits(before, local);
-    return { line: g.a + 1, before: before.split('\n'), after: after.split('\n') };
+    const b = before.split('\n');
+    const n = after.split('\n');
+    let head = 0;
+    while (head < b.length && head < n.length && b[head] === n[head]) head++;
+    let tail = 0;
+    while (tail < b.length - head && tail < n.length - head && b[b.length - 1 - tail] === n[n.length - 1 - tail]) tail++;
+    const lines = [
+      ...b.slice(0, head).map((text) => ({ t: ' ', text })),
+      ...b.slice(head, b.length - tail).map((text) => ({ t: '-', text })),
+      ...n.slice(head, n.length - tail).map((text) => ({ t: '+', text })),
+      ...b.slice(b.length - tail).map((text) => ({ t: ' ', text })),
+    ];
+    return { line: g.a + 1, lines };
   });
 }

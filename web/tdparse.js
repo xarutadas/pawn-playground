@@ -262,7 +262,7 @@ export function parseFile(file, src, defines = {}) {
       const playeridText = player ? norm(args[0].text) : null;
       const repeated = indices.some((ix) => evalExpr(ix, defines) === null && ix !== playeridText);
       const td = {
-        uid: `${file}:${tk.s}`,
+        uid: null,
         file, func: func || '?', base, handle, handleText: lhs.text, kind: player ? 'player' : 'global',
         playerid: player ? args[0].text : null,
         line: lineOf(src, start, cache), start, end, blockEnd: end, indent: indentAt(src, start),
@@ -295,6 +295,13 @@ export function parseFile(file, src, defines = {}) {
       if (valueArgs[k]) setField(td, field, valueArgs[k], prop.type, defines, call, k);
     });
     i = close;
+  }
+  const seen = new Map();
+  for (const td of tds) {
+    const key = `${file}|${td.func}|${td.handle}`;
+    const n = seen.get(key) || 0;
+    seen.set(key, n + 1);
+    td.uid = `${key}|${n}`;
   }
   return { tds, toks };
 }
@@ -332,8 +339,10 @@ function setField(td, field, arg, type, defines, call = null, index = 0) {
 export function groupTextdraws(tds) {
   const groups = new Map();
   for (const td of tds) {
-    const key = `${td.file}::${td.func}::${td.base}`;
-    if (!groups.has(key)) groups.set(key, { key, file: td.file, func: td.func, base: td.base, kind: td.kind, line: td.line, tds: [] });
+    const indexed = /\[\s*\d+\s*\]$/.test(td.handle);
+    const key = indexed ? `${td.file}::${td.func}::${td.base}` : `${td.file}::${td.func}::*`;
+    td.group = key;
+    if (!groups.has(key)) groups.set(key, { key, file: td.file, func: td.func, base: indexed ? td.base : null, label: indexed ? td.base : td.func, indexed, kind: td.kind, line: td.line, tds: [] });
     const g = groups.get(key);
     g.tds.push(td);
     if (td.kind !== g.kind) g.kind = 'misto';
@@ -354,7 +363,7 @@ export function parseSources(sources) {
   return { tds, groups: groupTextdraws(tds), defines };
 }
 
-export function reachableFiles(main, readToks, exists, includeDirs = []) {
+export async function reachableFiles(main, readToks, exists, includeDirs = []) {
   const seen = new Set();
   const order = [];
   const dir = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
@@ -377,17 +386,17 @@ export function reachableFiles(main, readToks, exists, includeDirs = []) {
     return cands.find(exists) || null;
   };
   const inLibrary = (p) => includeDirs.some((d) => p === d || p.startsWith(d + '/'));
-  const visit = (file) => {
+  const visit = async (file) => {
     if (seen.has(file)) return;
     seen.add(file);
     order.push(file);
-    const toks = readToks(file);
+    const toks = await readToks(file);
     if (!toks) return;
     for (const inc of includesOf(toks)) {
       const target = resolve(file, inc);
-      if (target && !inLibrary(target)) visit(target);
+      if (target && !inLibrary(target)) await visit(target);
     }
   };
-  visit(main);
+  await visit(main);
   return order;
 }
