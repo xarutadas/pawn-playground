@@ -9,7 +9,7 @@ const DEATH_RESPAWN_MS = 1500;
 
 const hex = (color) => ((color >>> 8) & 0xffffff).toString(16).toUpperCase().padStart(6, '0');
 
-export async function createWorld(emit) {
+export async function createWorld(emit, { cwd } = {}) {
   const players = new Map();
   const vehicles = new Map();
   const timers = new Map();
@@ -483,7 +483,7 @@ export async function createWorld(emit) {
 
   return {
     async load(amx) {
-      vm = await createVM({ natives, onError: (e) => emit('error', e) });
+      vm = await createVM({ natives, cwd, onError: (e) => emit('error', e) });
       vm.load(amx);
       if (vm.missing.length) emit('missing', vm.missing);
       if (vm.has('main')) fire('main');

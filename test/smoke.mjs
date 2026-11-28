@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert';
-import { compile } from '../web/playground.js';
+import { compile, toBytes } from '../web/playground.js';
 import { createWorld } from '../web/world.js';
 import { examples } from '../web/examples.js';
 
@@ -64,11 +64,13 @@ CMD:quebrar(playerid, params[])
 }
 `;
 
-const r = await compile(src, includes);
+const scratch = (code) => compile({ files: [{ path: 'gamemode.pwn', data: toBytes(code) }], main: 'gamemode.pwn', flags: '-;+ -(+', builtin: includes });
+
+const r = await scratch(src);
 assert.ok(r.ok, 'compilação falhou:\n' + JSON.stringify(r.messages, null, 1));
 
 const events = [];
-const world = await createWorld((type, data) => events.push([type, data]));
+const world = await createWorld((type, data) => events.push([type, data]), { cwd: r.cwd });
 const printed = () => events.filter(([t]) => t === 'console').map(([, d]) => d.text);
 const chatOf = (id) => events.filter(([t, d]) => t === 'chat' && d.to === id).map(([, d]) => d.text);
 
@@ -97,14 +99,44 @@ assert.ok(err, 'sem runtime error 4');
 assert.strictEqual(err[1].where.file, 'gamemode.pwn');
 assert.strictEqual(err[1].where.line, src.split('\n').findIndex((l) => l.includes('arr[i] = 1')) + 1);
 
-const bad = await compile('#include <a_samp>\nmain() { x = 1; }', includes);
+const bad = await scratch('#include <a_samp>\nmain() { x = 1; }');
 assert.ok(!bad.ok);
 assert.deepStrictEqual(bad.messages.filter((m) => m.kind === 'error').map(({ line, kind, code }) => ({ line, kind, code })), [{ line: 2, kind: 'error', code: 17 }]);
 
 for (const ex of examples) {
-  const c = await compile(ex.code, includes);
+  const c = await scratch(ex.code);
   const problems = c.messages.filter((m) => m.kind === 'error' || m.kind === 'warning');
   assert.ok(c.ok && !problems.length, ex.id + ': ' + JSON.stringify(problems));
 }
+
+const project = await compile({
+  main: 'gamemodes/rp.pwn',
+  includeDirs: ['qawno/include'],
+  builtin: includes,
+  files: [
+    { path: 'gamemodes/rp.pwn', data: toBytes('#include <a_samp>\n#include <Sistemas\\banco>\n#include "modulos/casas.pwn"\nmain() { Banco(); Casas(); }\n') },
+    { path: 'gamemodes/modulos/casas.pwn', data: new Blob([toBytes('stock Casas()\n{\n\tnew a[2];\n\tnew i = 3;\n\ta[i] = 1;\n\tprint("casas");\n}\n')]) },
+    { path: 'qawno/include/Sistemas/banco.inc', data: toBytes('stock Banco()\n{\n\treturn y;\n}\n') },
+  ],
+});
+assert.ok(!project.ok);
+assert.deepStrictEqual(project.messages.filter((m) => m.kind === 'error').map(({ file, line, code }) => ({ file, line, code })), [{ file: 'qawno/include/Sistemas/banco.inc', line: 3, code: 17 }]);
+
+const fixed = await compile({
+  main: 'gamemodes/rp.pwn',
+  includeDirs: ['qawno/include'],
+  builtin: includes,
+  files: [
+    { path: 'gamemodes/rp.pwn', data: toBytes('#include <a_samp>\n#include <Sistemas\\banco>\n#include "modulos/casas.pwn"\nmain() { Banco(); Casas(); }\n') },
+    { path: 'gamemodes/modulos/casas.pwn', data: toBytes('stock Casas()\n{\n\tnew a[2];\n\tnew i = 3;\n\ta[i] = 1;\n\tprint("casas");\n}\n') },
+    { path: 'qawno/include/Sistemas/banco.inc', data: toBytes('stock Banco() print("banco");\n') },
+  ],
+});
+assert.ok(fixed.ok, fixed.output);
+const pevents = [];
+const pworld = await createWorld((type, data) => pevents.push([type, data]), { cwd: fixed.cwd });
+await pworld.load(fixed.amx);
+const perr = pevents.find(([t, d]) => t === 'error' && d.code === 4);
+assert.deepStrictEqual({ file: perr[1].where.file, line: perr[1].where.line }, { file: 'gamemodes/modulos/casas.pwn', line: 5 });
 
 console.log('ok');

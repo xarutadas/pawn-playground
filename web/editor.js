@@ -213,14 +213,20 @@ function definePawn(monaco, api) {
   });
 }
 
-export async function createEditor(host, { value, api, onChange, onRun }) {
+const LANGUAGES = {
+  pwn: 'pawn', inc: 'pawn', p: 'pawn', pawn: 'pawn', json: 'json', md: 'markdown', ini: 'ini', cfg: 'ini', sql: 'sql',
+  xml: 'xml', yml: 'yaml', yaml: 'yaml', sh: 'shell', bat: 'bat', py: 'python', js: 'javascript', html: 'html', css: 'css',
+};
+const languageOf = (path) => LANGUAGES[path.slice(path.lastIndexOf('.') + 1).toLowerCase()] || 'plaintext';
+
+export async function createEditor(host, { api, onChange, onRun, onSave }) {
+  const marks = new Map();
   try {
     const monaco = await loadMonaco();
     definePawn(monaco, api);
     await document.fonts?.load('14px "JetBrains Mono"').catch(() => {});
     const editor = monaco.editor.create(host, {
-      value,
-      language: 'pawn',
+      model: null,
       theme: 'pawn-dusk',
       fontFamily: "'JetBrains Mono', ui-monospace, Menlo, monospace",
       fontSize: 14,
@@ -241,16 +247,69 @@ export async function createEditor(host, { value, api, onChange, onRun }) {
       guides: { indentation: true, bracketPairs: false },
       bracketPairColorization: { enabled: false },
     });
-    const model = editor.getModel();
+    const models = new Map();
+    const views = new Map();
+    const saved = new Map();
+    const original = new Map();
+    let active = null;
+    const uri = (path) => monaco.Uri.from({ scheme: 'file', path: '/' + path });
+    const severity = (kind) => (kind === 'warning' ? monaco.MarkerSeverity.Warning : monaco.MarkerSeverity.Error);
+    const applyMarks = (path) => {
+      const model = models.get(path);
+      if (!model) return;
+      for (const [owner, list] of marks) {
+        monaco.editor.setModelMarkers(model, owner, list.filter((m) => m.file === path && m.line).map((m) => {
+          const line = Math.min(m.line, model.getLineCount());
+          return { startLineNumber: line, endLineNumber: line, startColumn: 1, endColumn: model.getLineMaxColumn(line), message: m.text, severity: severity(m.kind) };
+        }));
+      }
+    };
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, onRun);
-    model.onDidChangeContent(() => onChange(model.getValue()));
-    const marks = (owner, list) => monaco.editor.setModelMarkers(model, owner, list.map((m) => ({
-      startLineNumber: m.line, endLineNumber: m.line, startColumn: 1, endColumn: model.getLineMaxColumn(Math.min(m.line, model.getLineCount())),
-      message: m.text, severity: m.kind === 'warning' ? monaco.MarkerSeverity.Warning : monaco.MarkerSeverity.Error,
-    })));
-    return {
-      get: () => model.getValue(),
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => active && onSave(active));
+
+    const api_ = {
+      open(path, text, { readOnly = false } = {}) {
+        let model = models.get(path);
+        if (!model) {
+          model = monaco.editor.createModel(text, languageOf(path), uri(path));
+          models.set(path, model);
+          saved.set(path, model.getAlternativeVersionId());
+          original.set(path, model.getAlternativeVersionId());
+          model.onDidChangeContent(() => onChange(path, model.getValue()));
+          applyMarks(path);
+        }
+        if (active && models.has(active)) views.set(active, editor.saveViewState());
+        active = path;
+        editor.setModel(model);
+        editor.updateOptions({ readOnly });
+        if (views.has(path)) editor.restoreViewState(views.get(path));
+        editor.focus();
+      },
+      has: (path) => models.has(path),
+      active: () => active,
+      text: (path = active) => models.get(path)?.getValue() ?? null,
+      get: () => (active ? models.get(active).getValue() : ''),
+      dirty: (path) => models.has(path) && models.get(path).getAlternativeVersionId() !== saved.get(path),
+      edited: (path) => models.has(path) && models.get(path).getAlternativeVersionId() !== original.get(path),
+      markSaved(path) { if (models.has(path)) saved.set(path, models.get(path).getAlternativeVersionId()); },
+      close(path) {
+        const model = models.get(path);
+        if (!model) return;
+        if (api_.edited(path)) return;
+        model.dispose();
+        models.delete(path);
+        views.delete(path);
+        if (active === path) { active = null; editor.setModel(null); }
+      },
+      closeAll() {
+        for (const model of models.values()) model.dispose();
+        models.clear(); views.clear(); saved.clear(); original.clear();
+        active = null;
+        editor.setModel(null);
+      },
       replace(text) {
+        const model = models.get(active);
+        if (!model) return;
         editor.pushUndoStop();
         editor.executeEdits('example', [{ range: model.getFullModelRange(), text }]);
         editor.pushUndoStop();
@@ -258,28 +317,56 @@ export async function createEditor(host, { value, api, onChange, onRun }) {
         editor.setPosition({ lineNumber: 1, column: 1 });
       },
       reveal(line) {
-        editor.revealLineInCenter(line);
-        editor.setPosition({ lineNumber: line, column: model.getLineFirstNonWhitespaceColumn(line) || 1 });
+        const model = models.get(active);
+        if (!model) return;
+        const l = Math.min(line, model.getLineCount());
+        editor.revealLineInCenter(l);
+        editor.setPosition({ lineNumber: l, column: model.getLineFirstNonWhitespaceColumn(l) || 1 });
         editor.focus();
       },
-      markers: marks,
+      markers(owner, list) {
+        marks.set(owner, list);
+        for (const path of models.keys()) applyMarks(path);
+      },
       focus: () => editor.focus(),
     };
+    return api_;
   } catch {
     const area = document.createElement('textarea');
     area.className = 'editor-fallback';
     area.spellcheck = false;
-    area.value = value;
-    area.setAttribute('aria-label', 'Código Pawn');
+    area.setAttribute('aria-label', 'Código');
     host.append(area);
-    area.addEventListener('input', () => onChange(area.value));
+    const texts = new Map();
+    const original = new Map();
+    const saved = new Map();
+    let active = null;
+    area.addEventListener('input', () => {
+      texts.set(active, area.value);
+      onChange(active, area.value);
+    });
     area.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); onRun(); }
+      if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); onSave(active); }
       if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '\t'); }
     });
     return {
-      get: () => area.value,
-      replace(text) { area.value = text; onChange(text); },
+      open(path, text, { readOnly = false } = {}) {
+        if (!texts.has(path)) { texts.set(path, text); original.set(path, text); saved.set(path, text); }
+        active = path;
+        area.value = texts.get(path);
+        area.readOnly = readOnly;
+      },
+      has: (path) => texts.has(path),
+      active: () => active,
+      text: (path = active) => texts.get(path) ?? null,
+      get: () => texts.get(active) ?? '',
+      dirty: (path) => texts.get(path) !== saved.get(path),
+      edited: (path) => texts.get(path) !== original.get(path),
+      markSaved(path) { saved.set(path, texts.get(path)); },
+      close(path) { if (texts.get(path) === original.get(path)) texts.delete(path); if (active === path) { active = null; area.value = ''; } },
+      closeAll() { texts.clear(); original.clear(); saved.clear(); active = null; area.value = ''; },
+      replace(text) { texts.set(active, text); area.value = text; onChange(active, text); },
       reveal(line) {
         const lines = area.value.split('\n');
         const pos = lines.slice(0, line - 1).join('\n').length + (line > 1 ? 1 : 0);

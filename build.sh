@@ -22,7 +22,7 @@ emcc -O2 $DEFS -I"$GEN" -I"$C" -I"$SRC/linux" -I"$SRC/amx" \
   $C/sci18n.c $C/sclist.c $C/scmemfil.c $C/scstate.c $C/scvars.c $SRC/linux/binreloc.c \
   -sMODULARIZE -sEXPORT_ES6 -sEXPORT_NAME=PawnCC -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 \
   -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=1MB -sENVIRONMENT=web,worker,node \
-  -sEXPORTED_RUNTIME_METHODS=FS,callMain \
+  -sEXPORTED_RUNTIME_METHODS=FS,callMain,WORKERFS -lworkerfs.js \
   -o web/pawncc.js
 
 A=$SRC/amx
