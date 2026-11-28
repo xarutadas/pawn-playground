@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pawn Playground</title>
+<meta name="description" content="Escreva Pawn e veja rodar no navegador: jogadores, chat, comandos e diálogos simulados, sem instalar servidor.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600&family=Big+Shoulders+Display:wght@600;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./" aria-label="Pawn Playground">
+    <svg viewBox="0 0 24 30" aria-hidden="true"><path fill="currentColor" d="M12 1.5a4.6 4.6 0 0 0-2.9 8.2C7.4 10.6 6.5 12 6.5 13.4h11c0-1.4-.9-2.8-2.6-3.7A4.6 4.6 0 0 0 12 1.5ZM7.8 15.2c.2 3.6-1.4 6.6-3.6 8.6h15.6c-2.2-2-3.8-5-3.6-8.6ZM2.5 25.6h19v2.9h-19Z"/></svg>
+    <span class="brand-name">Pawn<span>Playground</span></span>
+  </a>
+  <label>
+    <span class="sr-only">Abrir exemplo</span>
+    <select id="examples" class="select"></select>
+  </label>
+  <div class="top-actions">
+    <button id="download" class="btn" disabled title="Baixar o .amx compilado">Baixar .amx</button>
+    <button id="share" class="btn"><span class="btn-share-label">Compartilhar</span><span class="sr-only">link</span></button>
+    <button id="run" class="btn btn-run">
+      <svg viewBox="0 0 10 12" aria-hidden="true"><path fill="currentColor" d="M0 0l10 6-10 6z"/></svg>
+      <span id="run-label">Rodar</span>
+      <kbd id="run-kbd">Ctrl ↵</kbd>
+    </button>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="editor-pane" aria-label="Editor">
+    <div class="pane-head"><span class="file">gamemode.pwn</span><span id="saved" class="saved"></span></div>
+    <div id="editor"></div>
+  </section>
+
+  <section class="game-pane" aria-label="Servidor simulado">
+    <div class="viewport" id="viewport">
+      <svg class="skyline" id="skyline" viewBox="0 0 1200 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg>
+      <ol class="chat" id="chat" aria-label="Chat do jogo" aria-live="polite"></ol>
+      <div class="hud" id="hud" hidden>
+        <div class="hud-bar armour" id="hud-armour"><i></i></div>
+        <div class="hud-bar" id="hud-health"><i></i></div>
+        <div class="hud-money" id="hud-money"></div>
+        <div class="hud-meta" id="hud-meta"></div>
+      </div>
+      <div id="gametext"></div>
+      <div class="dialog-layer" id="dialog-layer"></div>
+      <div class="classbar" id="classbar" hidden>
+        <span>Seleção de classe</span>
+        <button id="classbar-spawn" type="button">Spawnar</button>
+      </div>
+      <form class="chatbar" id="chatbar" autocomplete="off">
+        <label for="chat-input" id="chat-label">Chat</label>
+        <input id="chat-input" placeholder="Mensagem ou /comando" disabled>
+      </form>
+      <div class="viewport-empty" id="vp-empty">
+        <h2 id="vp-title">Servidor desligado</h2>
+        <p id="vp-text">Escreva seu script e aperte Rodar para compilar e ligar o servidor.</p>
+        <button id="vp-action" class="btn btn-run" type="button">Rodar</button>
+      </div>
+    </div>
+
+    <div class="players">
+      <ul class="player-list" id="player-list" aria-label="Jogadores conectados"></ul>
+      <form class="connect" id="connect" autocomplete="off">
+        <label for="connect-name" class="sr-only">Nome do jogador</label>
+        <input id="connect-name" placeholder="Nome_Sobrenome" maxlength="24" disabled>
+        <button class="btn" disabled>Conectar</button>
+      </form>
+      <div class="player-actions" id="player-actions" hidden>
+        <button type="button" data-act="spawn">Spawnar</button>
+        <button type="button" data-act="kill">Matar</button>
+        <button type="button" data-act="admin" aria-pressed="false" title="Simula login no RCON (IsPlayerAdmin)">Admin</button>
+        <button type="button" data-act="disconnect" class="danger">Desconectar</button>
+      </div>
+    </div>
+
+    <div class="dock">
+      <div class="tabs" role="tablist">
+        <button role="tab" id="tab-console" aria-controls="console" aria-selected="true">Console</button>
+        <button role="tab" id="tab-problems" aria-controls="problems" aria-selected="false">Problemas<span class="count" id="problem-count"></span></button>
+        <button role="tab" id="tab-inspector" aria-controls="inspector" aria-selected="false">Inspetor</button>
+        <button class="clear" id="clear" type="button">Limpar console</button>
+      </div>
+      <div class="panel" id="console" role="tabpanel" aria-labelledby="tab-console"></div>
+      <div class="panel" id="problems" role="tabpanel" aria-labelledby="tab-problems" hidden></div>
+      <div class="panel" id="inspector" role="tabpanel" aria-labelledby="tab-inspector" hidden></div>
+    </div>
+  </section>
+</main>
+
+<footer class="status">
+  <span id="status-server">Servidor desligado</span>
+  <span id="status-build" class="hide-sm"></span>
+  <span class="push hide-sm">Pawn 3.10.11 · compatível com SA-MP e open.mp</span>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/loader.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

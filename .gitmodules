@@ -1,0 +1,3 @@
+[submodule "vendor/compiler"]
+	path = vendor/compiler
+	url = https://github.com/openmultiplayer/compiler.git
