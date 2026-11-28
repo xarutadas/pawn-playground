@@ -17,6 +17,38 @@ Fiz isso pensando em quem está começando com SA-MP/open.mp. Montar o ambiente 
 
 Se o código entrar num laço infinito, o servidor é desligado depois de 4 segundos e a página continua funcionando.
 
+### Servidor inteiro
+
+Dá para abrir a pasta do servidor (ou um `.zip`, ou arrastar para a página). O arquivo principal é detectado pelo `config.json` ou `server.cfg`, os includes pelo `qawno/include` ou `pawno/include`, e a compilação usa os seus includes de verdade. Os arquivos são lidos só quando precisam ser lidos, então pasta com backups e `.amx` grandes abre normalmente. No Chrome e no Edge, Ctrl+S grava direto no disco.
+
+### Editor de textdraws
+
+Na aba **Textdraws**, os textdraws do código aparecem agrupados (arrays por variável, variáveis soltas por função). Dá para arrastar, redimensionar, mudar cor, fonte, caixa, sprite e modelo, criar caixas, textos, sprites e previews, duplicar e apagar. Antes de mexer no código aparece a revisão com as linhas que vão mudar; ao confirmar, só os argumentos alterados são trocados, mantendo o estilo do arquivo (casas decimais, `Color`/`Colour`, constantes `TEXT_DRAW_*`). Valores calculados no código ficam bloqueados. **Novo grupo** gera o array e as funções `_Criar`, `_Mostrar` e `_Esconder`.
+
+Os textdraws também aparecem na tela do jogo simulado, com `SelectTextDraw` e clique (`OnPlayerClickTextDraw` / `OnPlayerClickPlayerTextDraw`).
+
+### Depuração sem printf
+
+- **Variáveis ao vivo:** o Inspetor mostra as variáveis globais e as do jogador selecionado (`Logado[playerid]`, `Senha[playerid]`, campos de `enum` como `Conta[playerid][cDinheiro]`), atualizadas a cada ação.
+- **Pontos de log:** clique na margem do editor. Quando a linha rodar, as variáveis locais aparecem no console, sem editar o código.
+- **Cobertura:** o botão Cobertura marca de verde as linhas que já rodaram e de vermelho as que não rodaram.
+
+### Dicas com correção rápida
+
+O editor aponta bugs comuns de SA-MP enquanto você escreve e oferece a correção (Ctrl+. ou ⌘.):
+
+- número digitado pelo jogador usado como índice sem conferir o limite (o famoso `Run time error 4`);
+- `%s` no `mysql_format` (injeção de SQL), trocando por `%e`;
+- `format` com tamanho maior que o array, trocando por `sizeof`;
+- dois `DIALOG_*` com o mesmo número;
+- `Kick` logo depois de mensagem, atrasando com um timer;
+- laço até `MAX_PLAYERS`, trocando por `GetPlayerPoolSize()`;
+- `strcmp` com texto que pode estar vazio.
+
+### Testes
+
+Na aba **Testes**, clique em Gravar, jogue normalmente (conectar, comandos, diálogos, textdraws) e salve. Depois de mudar o código, Repetir mostra passo a passo o que mudou: mensagens, diálogos, erros e o estado de cada jogador. Se a mudança for intencional, Aceitar novo vira o resultado esperado.
+
 ## Includes disponíveis
 
 | Include | Observação |
