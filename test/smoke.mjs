@@ -5,6 +5,7 @@ import { createWorld } from '../web/world.js';
 import { examples } from '../web/examples.js';
 import { parseSources, evalExpr } from '../web/tdparse.js';
 import { parseProgram, expand, playerDims } from '../web/vars.js';
+import { analyze } from '../web/hints.js';
 import { diffTextdraw, detectStyle, applyEdits, createBlock, nextHandle, findDeclaration, deleteRange, hunks } from '../web/tdwrite.js';
 
 const dir = new URL('../web/include/', import.meta.url);
@@ -306,5 +307,77 @@ const covLine = (txt) => cov[varSrc.split('\n').findIndex((l) => l.includes(txt)
 assert.ok(covLine('Conta[playerid][cDinheiro] = 750') >= 1);
 assert.ok(covLine('Total += valor') >= 1);
 vw.stop();
+
+const hintSrc = `#include <a_samp>
+#include <zcmd>
+#include <sscanf2>
+
+#define DIALOG_LOGIN 1
+#define DIALOG_BANCO 1
+
+new Vips[5];
+new Nomes[MAX_PLAYERS][5];
+
+main() {}
+
+CMD:vip(playerid, params[])
+{
+	new slot = strval(params);
+	Vips[slot] = playerid;
+	return 1;
+}
+
+CMD:nome(playerid, params[])
+{
+	new idx;
+	sscanf(params, "i", idx);
+	Nomes[playerid][idx] = 1;
+	return 1;
+}
+
+CMD:ok(playerid, params[])
+{
+	new slot = strval(params);
+	if (slot < 0 || slot >= sizeof Vips) return 0;
+	Vips[slot] = playerid;
+	return 1;
+}
+
+public OnDialogResponse(playerid, dialogid, response, listitem, inputtext[])
+{
+	new msg[32], query[128];
+	format(msg, 128, "%s", inputtext);
+	mysql_format(1, query, sizeof query, "SELECT * FROM contas WHERE nome = '%s'", inputtext);
+	if (strcmp(inputtext, "senha") == 0)
+	{
+		SendClientMessage(playerid, -1, "Tchau");
+		Kick(playerid);
+	}
+	for (new i = 0; i < MAX_PLAYERS; i++) {}
+	return 1;
+}
+`;
+const hs = analyze(hintSrc);
+const codes = hs.map((h) => h.code);
+assert.deepStrictEqual([...new Set(codes)].sort(), ['dialog-id', 'format-size', 'index-input', 'kick-msg', 'max-players-loop', 'sql-s', 'strcmp-empty'].sort());
+assert.strictEqual(hs.filter((h) => h.code === 'index-input').length, 2);
+const fixAll = (src, hint) => applyEdits(src, hint.fixes[0].edits);
+let hfixed = hintSrc;
+for (const code of ['index-input', 'dialog-id', 'format-size', 'sql-s', 'kick-msg', 'max-players-loop']) {
+  const h = analyze(hfixed).find((x) => x.code === code && x.fixes.length);
+  hfixed = fixAll(hfixed, h);
+}
+assert.ok(hfixed.includes('if (slot < 0 || slot >= sizeof Vips) return SendClientMessage(playerid, -1, "Valor inválido.");'));
+assert.ok(hfixed.includes('#define DIALOG_BANCO 2'));
+assert.ok(hfixed.includes('format(msg, sizeof msg,'));
+assert.ok(hfixed.includes("nome = '%e'"));
+assert.ok(hfixed.includes('SetTimerEx("KickAtrasado", 200, false, "i", playerid);'));
+assert.ok(hfixed.includes('public KickAtrasado(playerid)'));
+assert.ok(hfixed.includes('i <= GetPlayerPoolSize()'));
+const again = analyze(hfixed).map((h) => h.code);
+assert.ok(!again.includes('dialog-id') && !again.includes('format-size') && !again.includes('sql-s') && !again.includes('max-players-loop'));
+assert.strictEqual(again.filter((c) => c === 'index-input').length, 1);
+for (const ex of examples) assert.deepStrictEqual(analyze(ex.code).filter((h) => h.severity === 'warning' && ex.id !== 'bug').map((h) => h.code), [], ex.id);
+assert.deepStrictEqual(analyze(examples.find((e) => e.id === 'bug').code).map((h) => h.code), ['index-input']);
 
 console.log('ok');
