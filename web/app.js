@@ -522,7 +522,7 @@ async function closeProject({ scratch = true } = {}) {
   $('files').hidden = true;
   $('status-right').textContent = 'Pawn 3.10.11 · compatível com SA-MP e open.mp';
   if (scratch) {
-    ui.editor.open(SCRATCH, localStorage.getItem(STORAGE_KEY) || examples[0].code);
+    ui.editor.open(SCRATCH, localStorage.getItem(STORAGE_KEY) ?? '');
     scheduleHints(SCRATCH);
     renderTabs();
     if (ui.mode === 'td') ui.tde?.open();
@@ -747,7 +747,7 @@ async function initialCode() {
   if (hash) {
     try { return await decode(hash[1]); } catch {}
   }
-  return localStorage.getItem(STORAGE_KEY) || examples[0].code;
+  return localStorage.getItem(STORAGE_KEY) ?? '';
 }
 
 async function main() {
