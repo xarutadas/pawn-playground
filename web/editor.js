@@ -26,6 +26,9 @@ export function parseIncludes(includes) {
     for (const m of text.matchAll(/^forward\s+(On\w+)\s*\(([^)]*)\)/gm)) callbacks.set(m[1], splitParams(m[2]));
     for (const m of text.matchAll(/^#define\s+([A-Z][A-Z0-9_]+)\b/gm)) if (!m[1].startsWith('_')) constants.add(m[1]);
   }
+  for (const text of Object.values(includes)) {
+    for (const m of text.matchAll(/^#define\s+([A-Z]\w*[a-z]\w*)\s+(\w+)\s*$/gm)) if (natives.has(m[2])) natives.set(m[1], natives.get(m[2]));
+  }
   return { natives, callbacks, constants };
 }
 

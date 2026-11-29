@@ -6,6 +6,7 @@ import { examples } from '../web/examples.js';
 import { parseSources, evalExpr } from '../web/tdparse.js';
 import { parseProgram, expand, playerDims } from '../web/vars.js';
 import { analyze } from '../web/hints.js';
+import { parseIncludes } from '../web/editor.js';
 import { newTextdraw, layout, drawList, hitTest } from '../web/textdraw.js';
 import { runSteps, compareRuns, describeStep } from '../web/scenario.js';
 import { diffTextdraw, detectStyle, applyEdits, createBlock, nextHandle, findDeclaration, deleteRange, hunks } from '../web/tdwrite.js';
@@ -406,6 +407,9 @@ assert.ok(s3.added.includes('Pedro_Lima: $5500 · vida 100 · colete 0 · score 
 assert.strictEqual(describeStep(steps[2]), 'Ana_Souza digita /pagar Pedro 1500');
 
 const vehCol = await scratch('#include <open.mp>\nnew PlayerText:pv[MAX_PLAYERS];\nmain() {}\npublic OnPlayerConnect(playerid)\n{\n\tpv[playerid] = CreatePlayerTextDraw(playerid, 10.0, 10.0, "_");\n\tPlayerTextDrawFont(playerid, pv[playerid], TEXT_DRAW_FONT_MODEL_PREVIEW);\n\tPlayerTextDrawSetPreviewVehicleColours(playerid, pv[playerid], 3, 1);\n\tPlayerTextDrawShow(playerid, pv[playerid]);\n\tSendClientMessage(playerid, -1, "pronto");\n\treturn 1;\n}\n');
+assert.deepStrictEqual(vehCol.messages, []);
+assert.ok(parseIncludes(includes).natives.get('PlayerTextDrawSetPreviewVehicleColours')?.length === 4);
+assert.deepStrictEqual(parseIncludes(includes).natives.get('PlayerTextDrawSetPreviewVehicleColours'), parseIncludes(includes).natives.get('PlayerTextDrawSetPreviewVehCol'));
 const vehRun = await runSteps({ amx: vehCol.amx, cwd: vehCol.cwd, steps: [{ type: 'connect', name: 'Ana_Souza' }] });
 assert.ok(vehRun[1].lines.includes('chat para Ana_Souza: pronto'), vehRun[1].lines.join('\n'));
 

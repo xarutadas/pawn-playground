@@ -19,10 +19,10 @@
 native TextDrawColour(Text:text, colour);
 native TextDrawBoxColour(Text:text, colour);
 native TextDrawBackgroundColour(Text:text, colour);
-native TextDrawSetPreviewVehicleColours(Text:text, colour1, colour2) = TextDrawSetPreviewVehCol;
+#define TextDrawSetPreviewVehicleColours TextDrawSetPreviewVehCol
 native TextDrawIsVisibleForPlayer(playerid, Text:text);
 native PlayerTextDrawColour(playerid, PlayerText:text, colour);
 native PlayerTextDrawBoxColour(playerid, PlayerText:text, colour);
 native PlayerTextDrawBackgroundColour(playerid, PlayerText:text, colour);
-native PlayerTextDrawSetPreviewVehicleColours(playerid, PlayerText:text, colour1, colour2) = PlayerTextDrawSetPreviewVehCol;
+#define PlayerTextDrawSetPreviewVehicleColours PlayerTextDrawSetPreviewVehCol
 native PlayerTextDrawIsVisible(playerid, PlayerText:text);
