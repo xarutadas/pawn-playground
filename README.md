@@ -1,12 +1,12 @@
 # Pawn Playground
 
-Escreva Pawn no navegador e veja rodando na hora: jogadores conectando, chat, comandos, diálogos, timers e gametext, sem instalar servidor, sem GTA e sem compilador na máquina.
+Escreva/compile Pawn no navegador e veja rodando na hora: jogadores conectando, chat, comandos, diálogos, timers e gametext, sem instalar servidor, sem GTA e sem compilador na máquina.
 
 Fiz isso pensando em quem está começando com SA-MP/open.mp. Montar o ambiente costuma levar mais tempo que escrever o primeiro comando, e pedir ajuda fica muito mais fácil quando dá para mandar um link com o código rodando.
 
 ## O que dá para fazer
 
-- Escrever o script com realce de sintaxe, autocomplete das natives, assinatura das funções e seletor de cor para `{RRGGBB}` e `0xRRGGBBAA`.
+- Escrever o script com realce de sintaxe, autocomplete das natives, assinatura das funções e seletor de cor.
 - Compilar com o compilador Pawn 3.10.11 (o mesmo da comunidade open.mp), rodando dentro do navegador.
 - Conectar jogadores falsos, falar no chat como cada um e usar comandos.
 - Ver os diálogos (msgbox, input, password, list, tablist e tablist com cabeçalho), o chat com cores, o HUD de dinheiro e vida e os gametexts.
@@ -31,14 +31,6 @@ Os sprites (`LD_SPAC:white`, `LD_POKE:cd1d`, `PARTICLE:lamp_shad_64`, `samaps:gt
 
 ```sh
 node tools/sprites.mjs "C:/Games/GTA San Andreas" web/sprites
-```
-
-Dá para passar mais de uma pasta do GTA; quando a mesma textura aparece em mais de uma, fica a de maior resolução.
-
-Os previews de modelo (`TEXT_DRAW_FONT_MODEL_PREVIEW`) mostram o modelo 3D de verdade, com rotação, zoom e cores de veículo: skins na pose parada, veículos, armas e objetos do GTA e do SA-MP. Os modelos ficam em [pawn-playground-assets](https://github.com/xarutadas/pawn-playground-assets) e são baixados só quando aparecem na tela. Para gerar de novo:
-
-```sh
-node tools/models.mjs "C:/Games/GTA San Andreas" ../pawn-playground-assets
 ```
 
 ### Depuração sem printf
