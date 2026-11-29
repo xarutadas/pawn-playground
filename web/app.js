@@ -201,7 +201,14 @@ function renderProblems(messages) {
   for (const m of messages) {
     const own = m.file === ui.editor.active();
     const where = m.file && !own ? el('small', { class: 'file' }, m.builtin ? `${m.file} (include do Playground)` : m.file) : null;
-    panel.append(el('button', { class: `problem ${m.kind}`, type: 'button', onclick: () => !m.builtin && m.line && openAt(m.file, m.line) },
+    const go = () => !m.builtin && m.line && openAt(m.file, m.line);
+    panel.append(el('div', {
+      class: `problem ${m.kind}`,
+      role: 'button',
+      tabindex: '0',
+      onclick: () => !getSelection().toString() && go(),
+      onkeydown: (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), go()),
+    },
       el('span', { class: 'k' }, m.kind === 'error' ? 'erro' : 'aviso'),
       el('span', { class: 'l' }, m.line ? `linha ${m.line}` : ''),
       el('span', {}, where, m.text, COMPILER_HELP[m.code] ? el('small', {}, COMPILER_HELP[m.code]) : null)));

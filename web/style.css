@@ -225,7 +225,7 @@ body.project #examples-wrap, body.project #share { display: none; }
 .tabs .count.warn { color: var(--amber); }
 .tabs .clear { margin-left: auto; border: 0; background: none; color: var(--faint); font-size: 12px; padding: 0 8px; }
 .tabs .clear:hover { color: var(--text); }
-.panel { overflow: auto; padding: 6px 0 10px; font: 12.5px/1.6 var(--mono); }
+.panel { overflow: auto; padding: 6px 0 10px; font: 12.5px/1.6 var(--mono); user-select: text; -webkit-user-select: text; }
 
 .line { display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: 10px; padding: 0 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .line time { color: var(--faint); }
@@ -257,6 +257,7 @@ body.project #examples-wrap, body.project #share { display: none; }
   background: none;
   text-align: left;
   font: inherit;
+  cursor: pointer;
 }
 .problem:hover { background: var(--surface); }
 .problem .k { color: var(--sangue); }
