@@ -114,6 +114,7 @@ export async function fromZip(zip) {
   if (cdOffset === 0xffffffff || count === 0xffff) throw new Error('Zip64 não é suportado. Compacte de novo ou abra a pasta direto.');
   const cd = new DataView(await zip.slice(cdOffset, cdOffset + cdSize).arrayBuffer());
   const raw = [];
+  let locked = 0;
   for (let p = 0, n = 0; n < count && cd.getUint32(p, true) === 0x02014b50; n++) {
     const flags = cd.getUint16(p + 8, true);
     const method = cd.getUint16(p + 10, true);
@@ -128,7 +129,9 @@ export async function fromZip(zip) {
     p += 46 + nameLen + extraLen + commentLen;
     if (path.endsWith('/') || path.split('/').some((part) => SKIP_DIRS.has(part))) continue;
     let cached = null;
+    if (flags & 1) locked++;
     const file = async () => {
+      if (flags & 1) throw new Error(`${path} está protegido por senha no .zip.`);
       if (cached) return cached;
       const lh = new DataView(await zip.slice(local, local + 30).arrayBuffer());
       const start = local + 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
@@ -140,6 +143,7 @@ export async function fromZip(zip) {
     };
     raw.push({ path, size, file });
   }
+  if (raw.length && locked === raw.length) throw new Error('Esse .zip está protegido por senha. Extraia os arquivos no seu computador e use Abrir pasta.');
   const { root, entries } = stripCommonRoot(raw);
   return makeProject(root || zip.name.replace(/\.zip$/i, ''), entries, 'zip');
 }
@@ -161,33 +165,39 @@ export async function writeToDisk(entry, bytes) {
 }
 
 export async function detectSetup(project) {
-  const has = (p) => project.files.has(p);
+  const keys = [...project.files.keys()];
+  const depth = (p) => p.split('/').length;
+  const marker = keys.filter((k) => /^(config\.json|server\.cfg|pawn\.json)$/i.test(basename(k))).sort((a, b) => depth(a) - depth(b))[0];
+  const gm = keys.filter((k) => /(^|\/)gamemodes\/[^/]+\.pwn$/i.test(k)).sort((a, b) => depth(a) - depth(b))[0];
+  const base = marker ? dirname(marker) : gm ? dirname(dirname(gm)) : '';
+  const at = (p) => (base ? `${base}/${p}` : p);
+  const has = (p) => project.files.has(at(p));
   let main = null;
   let flags = '';
-  const cfg = project.files.get('config.json');
+  const cfg = project.files.get(at('config.json'));
   if (cfg) {
     try {
       const json = JSON.parse((await readText(cfg)).text);
       const script = json?.pawn?.main_scripts?.[0]?.split(/\s+/)[0];
-      if (script && has(`gamemodes/${script}.pwn`)) main = `gamemodes/${script}.pwn`;
+      if (script && has(`gamemodes/${script}.pwn`)) main = at(`gamemodes/${script}.pwn`);
     } catch {}
   }
-  const scfg = project.files.get('server.cfg');
+  const scfg = project.files.get(at('server.cfg'));
   if (!main && scfg) {
     const m = (await readText(scfg)).text.match(/^\s*gamemode0\s+(\S+)/m);
-    if (m && has(`gamemodes/${m[1]}.pwn`)) main = `gamemodes/${m[1]}.pwn`;
+    if (m && has(`gamemodes/${m[1]}.pwn`)) main = at(`gamemodes/${m[1]}.pwn`);
   }
-  const pj = project.files.get('pawn.json');
+  const pj = project.files.get(at('pawn.json'));
   if (pj) {
     try {
       const json = JSON.parse((await readText(pj)).text);
-      if (!main && json.entry && has(json.entry)) main = json.entry;
+      if (!main && json.entry && has(json.entry)) main = at(json.entry);
       if (Array.isArray(json.build?.args)) flags = json.build.args.join(' ');
     } catch {}
   }
-  if (!main) main = [...project.files.keys()].find((p) => /^gamemodes\/[^/]+\.pwn$/i.test(p)) || [...project.files.keys()].find((p) => ext(p) === 'pwn') || null;
-  const dirs = new Set([...project.files.keys()].map(dirname));
-  const includeDirs = ['qawno/include', 'pawno/include', 'include', 'gamemodes/include', 'dependencies'].filter((d) => dirs.has(d) || [...dirs].some((x) => x.startsWith(d + '/')));
+  if (!main) main = gm || keys.find((p) => ext(p) === 'pwn') || null;
+  const dirs = new Set(keys.map(dirname));
+  const includeDirs = ['qawno/include', 'pawno/include', 'include', 'gamemodes/include', 'dependencies'].map(at).filter((d) => dirs.has(d) || [...dirs].some((x) => x.startsWith(d + '/')));
   return { main, includeDirs, flags };
 }
 

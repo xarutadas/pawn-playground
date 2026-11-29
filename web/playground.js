@@ -54,7 +54,7 @@ export async function compile({ files, main, includeDirs = [], flags = '', built
   const name = main.slice(main.lastIndexOf('/') + 1);
   const out = `/out/${name.replace(/\.[^.]+$/, '')}.amx`;
   cc.FS.chdir(cwd);
-  const args = [...includeDirs.map((d) => `-i${ROOT}/${d}`), `-i${BUILTIN}`, `-o${out}`, '-d3', '-Z+', ...splitFlags(flags), name];
+  const args = [...includeDirs.map((d) => `-i${ROOT}/${d}`), `-i${BUILTIN}`, `-o${out}`, '-d3', ...splitFlags(flags), name];
   const t0 = performance.now();
   let status = 0;
   try {

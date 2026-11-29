@@ -35,6 +35,7 @@ const COMPILER_HELP = {
   29: 'Expressão inválida. Confira operadores e parênteses.',
   33: 'Array usado onde se esperava um valor simples (ou o contrário).',
   35: 'Tipo de argumento errado. Ex.: passar um número onde a função espera um texto.',
+  40: 'Dois case com o mesmo valor no switch. Valor 63 é o caractere ?, e costuma ser acento que se perdeu quando o arquivo foi salvo em outra codificação.',
   47: 'Os tamanhos dos arrays não batem.',
   202: 'Número de argumentos diferente do que a função espera.',
   203: 'Variável declarada e nunca usada.',
@@ -1078,7 +1079,14 @@ async function openFile(path) {
   const entry = ui.project?.files.get(path);
   if (!entry || !isText(entry)) return false;
   if (!ui.editor.has(path)) {
-    const { text, encoding } = await readText(entry);
+    let read;
+    try {
+      read = await readText(entry);
+    } catch (e) {
+      note('error', `Não foi possível abrir ${basename(path)}`, e.message || String(e));
+      return false;
+    }
+    const { text, encoding } = read;
     ui.encodings.set(path, encoding);
     ui.editor.open(path, text);
     scheduleHints(path);

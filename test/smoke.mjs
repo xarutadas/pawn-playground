@@ -7,6 +7,7 @@ import { parseSources, evalExpr } from '../web/tdparse.js';
 import { parseProgram, expand, playerDims } from '../web/vars.js';
 import { analyze } from '../web/hints.js';
 import { parseIncludes } from '../web/editor.js';
+import { detectSetup } from '../web/project.js';
 import { newTextdraw, layout, drawList, hitTest } from '../web/textdraw.js';
 import { runSteps, compareRuns, describeStep } from '../web/scenario.js';
 import { diffTextdraw, detectStyle, applyEdits, createBlock, nextHandle, findDeclaration, deleteRange, hunks } from '../web/tdwrite.js';
@@ -426,5 +427,27 @@ assert.strictEqual(hitTest(fakeCtx, [label, panel], 102, 104), label);
 assert.strictEqual(hitTest(fakeCtx, [label, panel], 60, 60), panel);
 const flipped = layout(fakeCtx, newTextdraw({ x: 10, y: 50, text: 'V', letterW: 0.3, letterH: -1 }));
 assert.strictEqual(flipped.textBox.y, 50 - 9);
+
+const fakeEntry = (path, text = '') => [path, { path, size: text.length, file: async () => new Blob([text]) }];
+const nested = await detectSetup({ files: new Map([
+  fakeEntry('Servidor/config.json', JSON.stringify({ pawn: { main_scripts: ['SPC'] } })),
+  fakeEntry('Servidor/filterscripts/CA.pwn'),
+  fakeEntry('Servidor/gamemodes/SPC.pwn'),
+  fakeEntry('Servidor/qawno/include/a_samp.inc'),
+]) });
+assert.strictEqual(nested.main, 'Servidor/gamemodes/SPC.pwn');
+assert.deepStrictEqual(nested.includeDirs, ['Servidor/qawno/include']);
+
+const longNames = await compile({
+  files: [
+    { path: 'gamemodes/main.pwn', data: toBytes('#include <a_samp>\n#include "..\\gamemodes\\modulos\\variaveis_player.pwn"\n#include "..\\gamemodes\\modulos\\variaveis_globais.pwn"\nmain() { if (ListaJogador) print(NomeDeFuncaoBemMaiorQueTrintaEUmCaracteres()); }\n') },
+    { path: 'gamemodes/modulos/variaveis_player.pwn', data: toBytes('new ListaJogador = 1;\n') },
+    { path: 'gamemodes/modulos/variaveis_globais.pwn', data: toBytes('new const ListaGlobal[] = "ok";\nstock NomeDeFuncaoBemMaiorQueTrintaEUmCaracteres() return ListaGlobal;\n') },
+  ],
+  main: 'gamemodes/main.pwn',
+  builtin: includes,
+});
+assert.ok(longNames.ok, JSON.stringify(longNames.messages));
+assert.deepStrictEqual(longNames.messages, []);
 
 console.log('ok');

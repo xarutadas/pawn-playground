@@ -1,0 +1,21 @@
+--- sc2.c
++++ sc2.c
+@@ -150,6 +150,9 @@
+   if (path==NULL)
+     error(103);                 /* insufficient memory */
+   strcpy(path,name);
++  for (ext=path; *ext!='\0'; ext++)
++    if (*ext=='\\')
++      *ext=DIRSEP_CHAR;
+   real_path=(char *)malloc(strlen(name)+sizeof(extensions[0]));
+   if (real_path==NULL) {
+     free(path);
+@@ -161,7 +164,7 @@
+     strcpy(ext,extensions[ext_idx]);
+     strcpy(real_path,path);
+     #if DIRSEP_CHAR!='\\'
+-      if (pc_compat) {
++      {
+         char *ptr;
+         /* convert backslashes to native directory separators for maximum
+          * compatibility with the Windows compiler
