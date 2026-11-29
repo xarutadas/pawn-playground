@@ -198,22 +198,28 @@ function drawSprite(ctx, td, box) {
     ctx.fill();
     return;
   }
-  ctx.fillRect(x, y, w, h);
   const known = /ld_spac:white|ld_spac:black|ld_bum:blkdot|ld_dual:white|ld_otb2:butna|ld_drv:silboard/.test(name);
-  if (!known) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x, y, w, h);
-    ctx.clip();
-    ctx.strokeStyle = 'rgba(0,0,0,.25)';
-    ctx.lineWidth = 1;
-    for (let i = -h; i < w; i += 6) { ctx.beginPath(); ctx.moveTo(x + i, y + h); ctx.lineTo(x + i + h, y); ctx.stroke(); }
-    ctx.fillStyle = 'rgba(0,0,0,.65)';
-    ctx.font = '600 6px Arial, sans-serif';
-    ctx.textBaseline = 'top';
-    ctx.fillText(td.text, x + 2, y + 2, Math.max(4, w - 4));
-    ctx.restore();
+  if (known) {
+    ctx.fillRect(x, y, w, h);
+    return;
   }
+  const c = td.color >>> 0;
+  const dim = (shift) => Math.round(((c >>> shift) & 255) * 0.3);
+  const a = ((c & 255) / 255).toFixed(3);
+  ctx.save();
+  ctx.fillStyle = `rgba(${dim(24)},${dim(16)},${dim(8)},${a})`;
+  ctx.fillRect(x, y, w, h);
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.strokeStyle = `rgba(255,255,255,${(0.1 * a).toFixed(3)})`;
+  ctx.lineWidth = 0.6;
+  for (let i = -h; i < w; i += 5) { ctx.beginPath(); ctx.moveTo(x + i, y + h); ctx.lineTo(x + i + h, y); ctx.stroke(); }
+  ctx.fillStyle = `rgba(255,255,255,${(0.55 * a).toFixed(3)})`;
+  ctx.font = '600 5px Arial, sans-serif';
+  ctx.textBaseline = 'top';
+  ctx.fillText(td.text, x + 2, y + 2, Math.max(4, w - 4));
+  ctx.restore();
 }
 
 function drawModel(ctx, td, box) {
