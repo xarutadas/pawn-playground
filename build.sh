@@ -27,12 +27,4 @@ emcc -O2 $DEFS -I"$GEN" -I"$C" -I"$SRC/linux" -I"$SRC/amx" \
   -sEXPORTED_RUNTIME_METHODS=FS,callMain,WORKERFS -lworkerfs.js \
   -o web/pawncc.js
 
-A=$SRC/amx
-emcc -O2 $DEFS -DAMX_ANSIONLY -DAMX_NODYNALOAD -DFLOATPOINT -Dstricmp=strcasecmp -include strings.h -I"$A" -I"$SRC/linux" \
-  $A/amx.c $A/amxdbg.c $A/amxcore.c $A/amxstring.c $A/amxfloat.c runtime/pg_amx.c \
-  -sMODULARIZE -sEXPORT_ES6 -sEXPORT_NAME=AMX -sALLOW_MEMORY_GROWTH \
-  -sENVIRONMENT=web,worker,node \
-  -sEXPORTED_FUNCTIONS=_malloc,_free -sEXPORTED_RUNTIME_METHODS=HEAP32,HEAPU8,HEAPU32,UTF8ToString,stringToNewUTF8 \
-  -o web/amx.js
-
 ls -la web/*.wasm
