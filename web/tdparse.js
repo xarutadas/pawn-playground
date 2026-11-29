@@ -219,7 +219,7 @@ const indentAt = (src, offset) => {
   return /^[ \t]*/.exec(src.slice(ls, offset))[0];
 };
 
-export function parseFile(file, src, defines = {}) {
+export function parseFile(file, src, defines = {}, { loose = false } = {}) {
   const toks = tokenize(src);
   const cache = {};
   const tds = [];
@@ -238,7 +238,7 @@ export function parseFile(file, src, defines = {}) {
       if (depth === 0) { func = null; byHandle.clear(); }
       continue;
     }
-    if (depth === 0 || tk.t !== 'id' || toks[i + 1]?.v !== '(') continue;
+    if ((depth === 0 && !loose) || tk.t !== 'id' || toks[i + 1]?.v !== '(') continue;
     if (tk.v === 'TextDrawCreate' || tk.v === 'CreatePlayerTextDraw') {
       const player = tk.v === 'CreatePlayerTextDraw';
       const eq = toks[i - 1];
@@ -263,7 +263,7 @@ export function parseFile(file, src, defines = {}) {
       const repeated = indices.some((ix) => evalExpr(ix, defines) === null && ix !== playeridText);
       const td = {
         uid: null,
-        file, func: func || '?', base, handle, handleText: lhs.text, kind: player ? 'player' : 'global',
+        file, func: func || (loose ? file.replace(/^.*\//, '').replace(/\.\w+$/, '') : '?'), base, handle, handleText: lhs.text, kind: player ? 'player' : 'global',
         playerid: player ? args[0].text : null,
         line: lineOf(src, start, cache), start, end, blockEnd: end, indent: indentAt(src, start),
         create: { s: tk.s, x: createArgs[0], y: createArgs[1], text: createArgs[2] },
@@ -350,7 +350,7 @@ export function groupTextdraws(tds) {
   return [...groups.values()];
 }
 
-export function parseSources(sources) {
+export function parseSources(sources, { loose = new Set() } = {}) {
   const defines = {};
   const tokenized = new Map();
   for (const [file, src] of sources) {
@@ -359,7 +359,7 @@ export function parseSources(sources) {
     collectDefines(toks, defines);
   }
   const tds = [];
-  for (const [file, src] of sources) tds.push(...parseFile(file, src, defines).tds);
+  for (const [file, src] of sources) tds.push(...parseFile(file, src, defines, { loose: loose.has(file) }).tds);
   return { tds, groups: groupTextdraws(tds), defines };
 }
 

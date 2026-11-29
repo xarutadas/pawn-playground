@@ -20,6 +20,13 @@ Dá para abrir a pasta do servidor (ou um `.zip`, ou arrastar para a página). O
 
 Na aba **Textdraws**, os textdraws do código aparecem agrupados (arrays por variável, variáveis soltas por função). Dá para arrastar, redimensionar, mudar cor, fonte, caixa, sprite e modelo, criar caixas, textos, sprites e previews, duplicar e apagar. Antes de mexer no código aparece a revisão com as linhas que vão mudar; ao confirmar, só os argumentos alterados são trocados, mantendo o estilo do arquivo (casas decimais, `Color`/`Colour`, constantes `TEXT_DRAW_*`). Valores calculados no código ficam bloqueados. **Novo grupo** gera o array e as funções `_Criar`, `_Mostrar` e `_Esconder`.
 
+Também dá para trabalhar sem abrir o servidor:
+
+- **Importar:** cole o código dos textdraws (de outro editor ou do seu gamemode) ou abra um `.pwn`, `.txt` ou `.inc`. Pode ser código solto, fora de função. O que for importado fica guardado no navegador.
+- **Exportar:** gera o código do grupo aberto, para copiar ou baixar. Dá para escolher open.mp ou SA-MP, global ou do jogador, array ou uma variável por textdraw, cor em hexadecimal ou decimal, e incluir as funções `_Criar`, `_Mostrar`, `_Esconder` e `_Destruir` ou um filterscript de teste com comando.
+- **Escolher sprite:** navegador visual com todas as texturas do jogo, com busca.
+- **Print do jogo como fundo:** carregue uma print do seu GTA para alinhar os textdraws com o que aparece na tela.
+
 Os sprites (`LD_SPAC:white`, `LD_POKE:cd1d`, `PARTICLE:lamp_shad_64`, `samaps:gtasamapbit1`, `hud:radar_cash`...) usam as texturas do próprio jogo, que ficam em `web/sprites`. Para gerar de novo a partir de uma instalação do GTA:
 
 ```sh

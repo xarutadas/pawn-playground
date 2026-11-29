@@ -125,7 +125,8 @@ export function createBlock(td, values, style) {
     : `${td.indent}${td.handleText.trim()} = TextDrawCreate(${formatValue('x', values.x, '', style)}, ${formatValue('y', values.y, '', style)}, ${escapeString(values.text)});`;
   const defaults = newTextdraw();
   const props = ORDER.filter((p) => {
-    if (p === 'Font' || p === 'LetterSize' || p === 'Alignment' || p === 'Color' || p === 'SetShadow' || p === 'SetOutline' || p === 'BackgroundColor' || p === 'SetProportional') return true;
+    if (p === 'LetterSize') return values.font < 4;
+    if (p === 'Font' || p === 'Alignment' || p === 'Color' || p === 'SetShadow' || p === 'SetOutline' || p === 'BackgroundColor' || p === 'SetProportional') return true;
     if (p === 'TextSize') return values.box || values.selectable || values.font >= 4 || values.textW !== defaults.textW;
     if (p === 'UseBox' || p === 'BoxColor') return values.box;
     if (p === 'SetSelectable') return values.selectable;

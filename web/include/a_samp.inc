@@ -231,6 +231,8 @@ native SelectTextDraw(playerid, hovercolor);
 native CancelSelectTextDraw(playerid);
 
 forward OnGameModeInit();
+forward OnFilterScriptInit();
+forward OnFilterScriptExit();
 forward OnGameModeExit();
 forward OnPlayerConnect(playerid);
 forward OnPlayerDisconnect(playerid, reason);

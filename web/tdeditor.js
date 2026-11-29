@@ -1,6 +1,8 @@
-import { SCREEN_W, SCREEN_H, FONTS, spriteNames, onSprites, LINE_PER_UNIT, BOX_PAD, ALIGN, newTextdraw, drawList, bounds, layout, hitTest } from './textdraw.js';
+import { SCREEN_W, SCREEN_H, FONTS, spriteNames, spriteCatalog, spriteUrl, onSprites, LINE_PER_UNIT, BOX_PAD, ALIGN, newTextdraw, drawList, bounds, layout, hitTest } from './textdraw.js';
 import { parseSources } from './tdparse.js';
-import { diffTextdraw, detectStyle, createBlock, nextHandle, findDeclaration, deleteRange, hunks, EDITABLE } from './tdwrite.js';
+import { diffTextdraw, detectStyle, createBlock, nextHandle, findDeclaration, deleteRange, hunks, applyEdits, EDITABLE } from './tdwrite.js';
+import { exportCode } from './tdexport.js';
+import { decodeText } from './project.js';
 
 const TOOLS = [
   { id: 'select', key: '1', label: 'Selecionar', hint: 'Selecionar e mover' },
@@ -9,7 +11,18 @@ const TOOLS = [
   { id: 'sprite', key: '4', label: 'Sprite', hint: 'Arraste no palco para desenhar um sprite' },
   { id: 'model', key: '5', label: 'Modelo', hint: 'Arraste no palco para desenhar um preview de modelo' },
 ];
-const BACKGROUNDS = [['cidade', 'Cidade'], ['escuro', 'Escuro'], ['claro', 'Claro'], ['xadrez', 'Xadrez']];
+const BACKGROUNDS = [['cidade', 'Cidade'], ['escuro', 'Escuro'], ['claro', 'Claro'], ['xadrez', 'Xadrez'], ['imagem', 'Print do jogo…']];
+const IMPORTS_KEY = 'pawn-playground:td-imports';
+const SWATCHES = [0xffffffff, 0x000000ff, 0x1c1c1cff, 0x696969ff, 0xe1e1e1ff, 0xe2894bff, 0xff6ba7ff, 0xb4191dff, 0x36682cff, 0x32376fff, 0xe2c063ff, 0xa84bc7ff];
+
+function loadImports() {
+  try {
+    const list = JSON.parse(localStorage.getItem(IMPORTS_KEY) || '[]');
+    return new Map(Array.isArray(list) ? list.filter((x) => Array.isArray(x) && typeof x[1] === 'string') : []);
+  } catch {
+    return new Map();
+  }
+}
 const NAME_RULE = /^[A-Za-z_][\w]{0,30}$/;
 
 function el(tag, props = {}, ...children) {
@@ -36,13 +49,18 @@ export function createTdEditor(root, host) {
     work: new Map(), created: [], deleted: new Set(), sel: new Set(), hidden: new Set(),
     undo: [], redo: [], tool: 'select', grid: true, context: false, aspect: 4 / 3, bg: 'cidade', zoom: 1,
     drag: null, hover: null, seq: 0, editing: false, size: { w: 0, h: 0 }, lastApplied: null,
+    imports: loadImports(), bgImage: null,
   };
 
   const ui = {};
   root.replaceChildren(
     el('div', { class: 'tdw' },
       el('aside', { class: 'tdw-side', 'aria-label': 'Grupos de textdraws' },
-        el('div', { class: 'tdw-side-head' }, el('strong', { text: 'Textdraws' }), ui.newGroupBtn = el('button', { class: 'link', type: 'button', text: 'Novo grupo' })),
+        el('div', { class: 'tdw-side-head' }, el('strong', { text: 'Textdraws' })),
+        el('div', { class: 'tdw-actions' },
+          ui.importBtn = el('button', { class: 'btn', type: 'button', text: 'Importar', title: 'Colar código ou abrir um arquivo com textdraws' }),
+          ui.exportBtn = el('button', { class: 'btn', type: 'button', text: 'Exportar', title: 'Gerar o código do grupo aberto' }),
+          ui.newGroupBtn = el('button', { class: 'btn', type: 'button', text: 'Novo grupo' })),
         ui.newGroup = el('form', { class: 'tdw-newgroup', hidden: true, autocomplete: 'off' },
           ui.newName = el('input', { class: 'input', placeholder: 'NomeDoGrupo', maxlength: '31', 'aria-label': 'Nome do grupo', spellcheck: 'false' }),
           ui.newKind = el('select', { class: 'select', 'aria-label': 'Tipo' }, el('option', { value: 'player', text: 'Do jogador' }), el('option', { value: 'global', text: 'Global' })),
@@ -56,6 +74,8 @@ export function createTdEditor(root, host) {
         ui.stage = el('div', { class: 'tdw-stage' }, ui.canvas = el('canvas', { tabindex: '0', 'aria-label': 'Palco do editor de textdraws' })),
         ui.empty = el('div', { class: 'tdw-empty' })),
       ui.props = el('aside', { class: 'tdw-props', 'aria-label': 'Propriedades' }),
+      ui.bgFile = el('input', { type: 'file', accept: 'image/*', hidden: true }),
+      ui.importFile = el('input', { type: 'file', accept: '.pwn,.inc,.txt,.p,.pawn', hidden: true }),
       el('footer', { class: 'tdw-foot' },
         ui.summary = el('span', { class: 'tdw-summary' }),
         ui.saveBtn = el('button', { class: 'btn', type: 'button', hidden: true, text: 'Salvar arquivos' }),
@@ -122,8 +142,8 @@ export function createTdEditor(root, host) {
 
   async function load({ keepWork = false } = {}) {
     const keepGroup = st.groupKey;
-    st.sources = new Map(await host.loadSources());
-    st.parsed = parseSources([...st.sources]);
+    st.sources = new Map([...(await host.loadSources()), ...st.imports]);
+    st.parsed = parseSources([...st.sources], { loose: new Set(st.imports.keys()) });
     st.groups = st.parsed.groups;
     tdByUid.clear();
     for (const td of st.parsed.tds) tdByUid.set(td.uid, td);
@@ -214,7 +234,7 @@ export function createTdEditor(root, host) {
       btn({ class: 'tdw-tool', 'aria-pressed': String(st.context), title: 'Mostrar, apagados, os outros textdraws criados na mesma função', onclick: () => { st.context = !st.context; renderToolbar(); renderStage(); } }, 'Contexto'),
       btn({ class: 'tdw-tool', title: 'Proporção da tela do jogador', onclick: () => { st.aspect = st.aspect === 4 / 3 ? 16 / 9 : 4 / 3; renderToolbar(); renderStage(); } }, st.aspect === 4 / 3 ? '4:3' : '16:9'),
       el('label', { class: 'tdw-bg' }, el('span', { class: 'sr-only', text: 'Fundo' }),
-        el('select', { class: 'select', onchange: (e) => { st.bg = e.target.value; renderStage(); } }, ...BACKGROUNDS.map(([v, l]) => el('option', { value: v, text: l, selected: st.bg === v }))))),
+        el('select', { class: 'select', onchange: (e) => { if (e.target.value === 'imagem-nova' || (e.target.value === 'imagem' && !st.bgImage)) { e.target.value = st.bg; ui.bgFile.click(); return; } st.bg = e.target.value; renderStage(); } }, ...[...BACKGROUNDS, ...(st.bgImage ? [['imagem-nova', 'Outra print…']] : [])].map(([v, l]) => el('option', { value: v, text: l, selected: st.bg === v }))))),
       el('div', { class: 'tdw-tools' },
       el('span', { class: 'tdw-divider' }),
       btn({ class: 'tdw-tool', title: 'Diminuir zoom', onclick: () => zoomTo(st.zoom / 1.25) }, '−'),
@@ -252,6 +272,7 @@ export function createTdEditor(root, host) {
   }
 
   function drawBackground(w, h) {
+    if (st.bg === 'imagem' && st.bgImage) { ctx.drawImage(st.bgImage, 0, 0, w, h); return; }
     if (st.bg === 'escuro') { ctx.fillStyle = '#101014'; ctx.fillRect(0, 0, w, h); return; }
     if (st.bg === 'claro') { ctx.fillStyle = '#d9d4cb'; ctx.fillRect(0, 0, w, h); return; }
     if (st.bg === 'xadrez') {
@@ -593,8 +614,9 @@ export function createTdEditor(root, host) {
       const g = groupOf();
       ui.props.append(el('div', { class: 'tdw-props-empty' },
         el('strong', { text: g ? g.label : 'Nada selecionado' }),
-        g ? el('p', { text: `${g.kind === 'player' ? 'Textdraws do jogador' : g.kind === 'global' ? 'Textdraws globais' : 'Grupo misto'} criados em ${g.func}.` }) : null,
-        g ? el('button', { class: 'link', type: 'button', text: `${g.file}:${g.line}`, onclick: () => host.openAt(g.file, g.line) }) : null,
+        g ? el('p', { text: `${g.kind === 'player' ? 'Textdraws do jogador' : g.kind === 'global' ? 'Textdraws globais' : 'Grupo misto'} ${isImported(g.file) ? `importados de ${g.file}` : `criados em ${g.func}`}.` }) : null,
+        g ? fileLink(g.file, g.line) : null,
+        g && isImported(g.file) ? el('button', { class: 'link tdw-remove', type: 'button', text: 'Remover este código importado', onclick: async () => { if (hasChanges()) return host.notify('hint', 'Aplique antes', 'Aplique ou descarte as alterações antes de remover.'); st.imports.delete(g.file); saveImports(); await load(); } }) : null,
         el('p', { class: 'tdw-help', text: 'Clique num textdraw no palco ou na lista de camadas para editar. Shift+clique seleciona vários.' }),
         el('dl', { class: 'tdw-keys' },
           ...[['1 a 5', 'ferramentas'], ['Setas', 'mover 1 (Shift: 10)'], ['Ctrl+D', 'duplicar'], ['Delete', 'apagar'], ['Ctrl+Z', 'desfazer'], ['G', 'grade'], ['F', 'ajustar zoom']]
@@ -644,7 +666,8 @@ export function createTdEditor(root, host) {
       const pick = el('input', { type: 'color', value: toHex6(c), 'aria-label': `${label}: cor` });
       const alpha = el('input', { type: 'range', min: '0', max: '255', value: String(c & 255), 'aria-label': `${label}: transparência` });
       const text = el('input', { class: 'input mono', value: hex8(c), spellcheck: 'false', 'aria-label': `${label}: valor` });
-      const wrap = el('div', { class: 'tdw-color' }, pick, alpha, text);
+      const swatches = el('div', { class: 'tdw-swatches' }, ...SWATCHES.map((sw) => el('button', { type: 'button', class: 'tdw-swatch', style: `--c:${toHex6(sw)}`, title: hex8(sw), 'aria-label': `Cor ${hex8(sw)}`, disabled: dyn.has(name), onclick: (e) => { e.preventDefault(); commit(((sw & 0xffffff00) | (parseInt(alpha.value, 10) & 255)) >>> 0); st.editing = false; } })));
+      const wrap = el('div', { class: 'tdw-color' }, pick, alpha, text, swatches);
       wrap.dataset.field = name;
       if (dyn.has(name)) { pick.disabled = alpha.disabled = text.disabled = true; wrap.title = `Calculado no código: ${it.td.src[name]?.arg.text}`; }
       const commit = (value) => {
@@ -681,14 +704,14 @@ export function createTdEditor(root, host) {
 
     const head = el('div', { class: 'tdw-props-head' },
       el('strong', { text: it.td ? it.td.handleText.trim() : 'Textdraw novo' }),
-      it.td ? el('button', { class: 'link', type: 'button', text: `${it.td.file.split('/').pop()}:${it.td.line}`, onclick: () => host.openAt(it.td.file, it.td.line) }) : el('span', { class: 'tdw-muted', text: 'entra no fim do grupo' }));
+      it.td ? fileLink(it.td.file, it.td.line) : el('span', { class: 'tdw-muted', text: 'entra no fim do grupo' }));
     const notes = [];
     if (dyn.size) notes.push(el('p', { class: 'tdw-note', text: `Campos calculados no código (${[...dyn].join(', ')}) aparecem bloqueados.` }));
     if (it.td?.repeated) notes.push(el('p', { class: 'tdw-note', text: 'Criado dentro de um laço: a mudança vale para todos os textdraws gerados por esta linha.' }));
 
     const parts = [head, ...notes,
       el('div', { class: 'tdw-grid2' }, field('X', num('x', 1)), field('Y', num('y', 1))),
-      field(font.sprite ? 'Sprite' : font.model ? 'Texto (não aparece)' : 'Texto', textInput, font.sprite ? null : el('small', { class: 'tdw-hint', text: '~n~ quebra linha, ~r~ ~g~ ~y~ ~w~ mudam a cor, _ vira espaço' })),
+      field(font.sprite ? 'Sprite' : font.model ? 'Texto (não aparece)' : 'Texto', font.sprite ? el('div', { class: 'tdw-sprite-field' }, textInput, el('button', { class: 'btn', type: 'button', text: 'Escolher', disabled: dyn.has('text'), onclick: (e) => { e.preventDefault(); openSpritePicker(it.id); } })) : textInput, font.sprite ? null : el('small', { class: 'tdw-hint', text: '~n~ quebra linha, ~r~ ~g~ ~y~ ~w~ mudam a cor, _ vira espaço' })),
       field('Fonte', fontSel),
       font.sprite || font.model ? null : field('Alinhamento', alignSeg),
       font.sprite || font.model ? null : el('div', { class: 'tdw-grid2' }, field('Letra (largura)', num('letterW', 0.01)), field('Letra (altura)', num('letterH', 0.01))),
@@ -745,6 +768,149 @@ export function createTdEditor(root, host) {
     renderProps();
     renderStage();
     renderFooter();
+  }
+
+  function saveImports() {
+    try {
+      localStorage.setItem(IMPORTS_KEY, JSON.stringify([...st.imports]));
+    } catch {
+      host.notify('hint', 'Importado só nesta aba', 'O código é grande demais para guardar no navegador. Ele some ao recarregar a página.');
+    }
+  }
+
+  const isImported = (file) => st.imports.has(file);
+  const fileLink = (file, line) => (isImported(file)
+    ? el('span', { class: 'tdw-muted', text: `${file} (importado)` })
+    : el('button', { class: 'link', type: 'button', text: `${file.split('/').pop()}:${line}`, onclick: () => host.openAt(file, line) }));
+
+  function modal(title, subtitle, body, foot, label = title) {
+    const close = () => { ui.modal.hidden = true; ui.canvas.focus(); };
+    ui.modal.setAttribute('aria-label', label);
+    ui.modal.replaceChildren(el('div', { class: 'tdw-modal-card' },
+      el('div', { class: 'tdw-modal-head' }, el('strong', { text: title }), subtitle ? el('span', { class: 'tdw-muted', text: subtitle }) : null),
+      body,
+      el('div', { class: 'tdw-modal-foot' }, ...foot(close))));
+    ui.modal.hidden = false;
+    return close;
+  }
+
+  async function importText(name, text) {
+    const found = parseSources([[name, text]], { loose: new Set([name]) });
+    if (!found.tds.length) {
+      host.notify('hint', 'Nenhum textdraw encontrado', 'Confira se o código tem TextDrawCreate ou CreatePlayerTextDraw.');
+      return false;
+    }
+    let file = name;
+    for (let n = 2; st.imports.has(file) || st.sources.has(file); n++) file = name.replace(/(\.\w+)?$/, `-${n}$1`);
+    st.imports.set(file, text);
+    saveImports();
+    await load({ keepWork: true });
+    const g = st.groups.find((x) => x.file === file);
+    if (g) selectGroup(g.key);
+    host.notify('hint', `${found.tds.length} ${found.tds.length === 1 ? 'textdraw importado' : 'textdraws importados'}`, `${found.groups.length} ${found.groups.length === 1 ? 'grupo' : 'grupos'} em ${file}. Edite à vontade e use Exportar para levar o código.`);
+    return true;
+  }
+
+  function openImport() {
+    const name = el('input', { class: 'input mono', value: 'importado.pwn', spellcheck: 'false', 'aria-label': 'Nome' });
+    const area = el('textarea', { class: 'input mono tdw-code-in', spellcheck: 'false', placeholder: 'new PlayerText: Banco[MAX_PLAYERS][8];\n\nBanco[playerid][0] = CreatePlayerTextDraw(playerid, 258.0, 99.9, "Texto");\nPlayerTextDrawLetterSize(playerid, Banco[playerid][0], 0.17, 0.898);\n...', 'aria-label': 'Código dos textdraws' });
+    const pick = el('button', { class: 'btn', type: 'button', text: 'Abrir arquivo…' });
+    const readFile = async (file) => {
+      const { text } = decodeText(new Uint8Array(await file.arrayBuffer()));
+      area.value = text;
+      name.value = file.name;
+    };
+    pick.addEventListener('click', () => ui.importFile.click());
+    ui.importFile.onchange = async () => { const f = ui.importFile.files?.[0]; ui.importFile.value = ''; if (f) await readFile(f); };
+    area.addEventListener('dragover', (e) => e.preventDefault());
+    area.addEventListener('drop', async (e) => { const f = e.dataTransfer?.files?.[0]; if (!f) return; e.preventDefault(); e.stopPropagation(); await readFile(f); });
+    const body = el('div', { class: 'tdw-modal-body tdw-import' },
+      el('p', { class: 'tdw-help', text: 'Cole o código dos textdraws, vindo de outro editor ou do seu gamemode, ou abra um arquivo .pwn, .txt ou .inc. Pode ser código solto, fora de função. O código importado fica guardado neste navegador.' }),
+      el('div', { class: 'tdw-import-row' }, field('Nome', name), pick),
+      area);
+    const close = modal('Importar textdraws', null, body, (done) => [
+      el('button', { class: 'btn', type: 'button', text: 'Cancelar', onclick: done }),
+      el('button', { class: 'btn btn-run', type: 'button', text: 'Importar', onclick: async () => {
+        const n = (name.value.trim() || 'importado.pwn').replace(/[\\/]/g, '_');
+        if (await importText(/\.\w+$/.test(n) ? n : `${n}.pwn`, area.value)) done();
+      } }),
+    ]);
+    area.focus();
+    return close;
+  }
+
+  function openExport() {
+    const g = groupOf();
+    if (!g) return host.notify('hint', 'Escolha um grupo', 'Abra um grupo de textdraws para exportar.');
+    const list = items().map((it) => it.values);
+    const style = detectStyle(st.sources.get(g.file) || '');
+    const opts = { name: (g.base || g.label).replace(/[^\w]/g, '_'), kind: g.kind === 'global' ? 'global' : 'player', api: style.british || style.constants ? 'omp' : 'samp', layout: 'array', hex: true, decimals: 3, mode: 'functions' };
+    const out = el('pre', { class: 'tdw-code-out' });
+    const select = (key, choices) => {
+      const s = el('select', { class: 'select' }, ...choices.map(([v, l]) => el('option', { value: v, text: l, selected: String(opts[key]) === v })));
+      s.addEventListener('change', () => { opts[key] = s.value === 'true' ? true : s.value === 'false' ? false : /^\d+$/.test(s.value) ? +s.value : s.value; update(); });
+      return s;
+    };
+    const nameIn = el('input', { class: 'input mono', value: opts.name, maxlength: '31', spellcheck: 'false' });
+    nameIn.addEventListener('input', () => { if (NAME_RULE.test(nameIn.value.trim())) { opts.name = nameIn.value.trim(); update(); } });
+    const code = () => exportCode(list, { ...opts, functions: opts.mode !== 'plain', script: opts.mode === 'script' });
+    function update() { out.textContent = code(); }
+    update();
+    const body = el('div', { class: 'tdw-modal-body tdw-export' },
+      el('div', { class: 'tdw-export-opts' },
+        field('Nome da variável', nameIn),
+        field('Conteúdo', select('mode', [['plain', 'Só os textdraws'], ['functions', 'Com funções'], ['script', 'Filterscript de teste']])),
+        field('Tipo', select('kind', [['player', 'Do jogador'], ['global', 'Global']])),
+        field('Variáveis', select('layout', [['array', 'Array'], ['single', 'Uma por textdraw']])),
+        field('Padrão', select('api', [['omp', 'open.mp'], ['samp', 'SA-MP']])),
+        field('Cores', select('hex', [['true', 'Hexadecimal'], ['false', 'Decimal']])),
+        field('Casas decimais', select('decimals', [['1', '1'], ['2', '2'], ['3', '3'], ['6', '6']]))),
+      el('p', { class: 'tdw-help', text: `${list.length} ${list.length === 1 ? 'textdraw' : 'textdraws'} na ordem das camadas, com as alterações ainda não aplicadas. Com funções gera ${opts.name}_Criar, _Mostrar, _Esconder e _Destruir; o filterscript de teste mostra e esconde com /${opts.name.toLowerCase()}. open.mp usa Colour e TEXT_DRAW_*; SA-MP usa Color e números.` }),
+      out);
+    modal('Exportar textdraws', g.label, body, (done) => [
+      el('button', { class: 'btn', type: 'button', text: 'Fechar', onclick: done }),
+      el('button', { class: 'btn', type: 'button', text: 'Baixar .pwn', onclick: () => {
+        const url = URL.createObjectURL(new Blob([code()], { type: 'text/plain' }));
+        el('a', { href: url, download: `${opts.name}.pwn` }).click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } }),
+      el('button', { class: 'btn btn-run', type: 'button', text: 'Copiar código', onclick: async (e) => {
+        try { await navigator.clipboard.writeText(code()); e.target.textContent = 'Copiado'; } catch { e.target.textContent = 'Selecione e copie'; }
+        setTimeout(() => (e.target.textContent = 'Copiar código'), 1800);
+      } }),
+    ]);
+  }
+
+  function openSpritePicker(id) {
+    const search = el('input', { class: 'input', type: 'search', placeholder: 'Buscar sprite (ex.: chit, radar, white)', 'aria-label': 'Buscar sprite' });
+    const lib = el('select', { class: 'select', 'aria-label': 'Biblioteca' });
+    const grid = el('div', { class: 'tdw-sprites' });
+    const render = () => {
+      const cat = spriteCatalog();
+      if (!cat) { grid.replaceChildren(el('p', { class: 'empty', text: 'Carregando os sprites…' })); return; }
+      if (!lib.options.length) lib.append(el('option', { value: '', text: 'Todas as bibliotecas' }), ...Object.keys(cat).sort().map((k) => el('option', { value: k, text: k.toUpperCase() })));
+      const q = search.value.trim().toLowerCase();
+      const all = [];
+      for (const [l, names] of Object.entries(cat)) {
+        if (lib.value && l !== lib.value) continue;
+        for (const [n, [w, h]] of Object.entries(names)) if (!q || `${l}:${n}`.includes(q)) all.push({ name: `${l.toUpperCase()}:${n}`, w, h });
+      }
+      grid.replaceChildren(...all.slice(0, 400).map((sp) => el('button', { class: 'tdw-sprite', type: 'button', title: `${sp.name} (${sp.w}×${sp.h})`, onclick: () => {
+        checkpoint();
+        setValues(id, { ...itemById(id).values, text: sp.name });
+        close();
+        renderAll();
+      } }, el('img', { src: spriteUrl(sp.name), alt: '', loading: 'lazy' }), el('span', { text: sp.name }))),
+      all.length > 400 ? el('p', { class: 'tdw-help', text: `Mostrando 400 de ${all.length}. Busque pelo nome para achar o resto.` }) : null,
+      !all.length ? el('p', { class: 'empty', text: 'Nenhum sprite com esse nome.' }) : null);
+    };
+    search.addEventListener('input', render);
+    lib.addEventListener('change', render);
+    const body = el('div', { class: 'tdw-modal-body' }, el('div', { class: 'tdw-sprite-bar' }, search, lib), grid);
+    const close = modal('Escolher sprite', 'texturas do jogo', body, (done) => [el('button', { class: 'btn', type: 'button', text: 'Fechar', onclick: done })]);
+    render();
+    if (!spriteCatalog()) onSprites(() => { if (!ui.modal.hidden && grid.isConnected) render(); });
+    search.focus();
   }
 
   function styleFor(file, td) {
@@ -863,6 +1029,12 @@ export function createTdEditor(root, host) {
   async function apply(plan, close) {
     const done = [];
     for (const f of plan.files) {
+      if (st.imports.has(f.file)) {
+        st.imports.set(f.file, applyEdits(st.imports.get(f.file), f.edits));
+        saveImports();
+        done.push(f.file);
+        continue;
+      }
       if (await host.applyFileEdits(f.file, f.edits)) done.push(f.file);
       else host.notify('error', 'Não foi possível alterar', f.file);
     }
@@ -873,6 +1045,23 @@ export function createTdEditor(root, host) {
   }
 
   ui.review.addEventListener('click', openReview);
+  ui.importBtn.addEventListener('click', openImport);
+  ui.exportBtn.addEventListener('click', openExport);
+  ui.bgFile.addEventListener('change', async () => {
+    const f = ui.bgFile.files?.[0];
+    ui.bgFile.value = '';
+    if (!f) return;
+    try {
+      st.bgImage = await createImageBitmap(f);
+    } catch {
+      return host.notify('error', 'Imagem inválida', 'Não consegui abrir essa imagem.');
+    }
+    st.bg = 'imagem';
+    const ratio = st.bgImage.width / st.bgImage.height;
+    st.aspect = Math.abs(ratio - 16 / 9) < Math.abs(ratio - 4 / 3) ? 16 / 9 : 4 / 3;
+    renderToolbar();
+    renderStage();
+  });
   ui.discard.addEventListener('click', () => {
     if (!hasChanges()) return;
     checkpoint();

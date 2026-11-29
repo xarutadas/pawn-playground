@@ -62,7 +62,7 @@ function main() {
         let clear = 0;
         for (let i = 3; i < t.rgba.length; i += 4) if (t.rgba[i] < 255) clear++;
         const score = [t.w * t.h, clear];
-        if (!prev || score[0] > prev.score[0] || (score[0] === prev.score[0] && score[1] > prev.score[1])) best.set(key, { lib, name: t.name.toLowerCase(), score, ...t });
+        if (!prev || score[0] > prev.score[0] || (score[0] === prev.score[0] && score[1] > prev.score[1])) best.set(key, { ...t, lib, name: t.name.toLowerCase(), score });
       }
     }
   }

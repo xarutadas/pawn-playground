@@ -53,6 +53,16 @@ export function spriteNames() {
   return all;
 }
 
+export function spriteCatalog() {
+  loadIndex();
+  return sprites.index;
+}
+
+export function spriteUrl(name) {
+  const [lib, tex] = String(name).toLowerCase().split(':');
+  return new URL(`./sprites/${lib}/${tex}.png`, import.meta.url).href;
+}
+
 function spriteImage(name) {
   loadIndex();
   const [lib, tex] = name.split(':');

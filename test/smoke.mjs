@@ -6,6 +6,7 @@ import { parseSources, evalExpr } from '../web/tdparse.js';
 import { analyze } from '../web/hints.js';
 import { parseIncludes } from '../web/editor.js';
 import { detectSetup } from '../web/project.js';
+import { exportCode } from '../web/tdexport.js';
 import { newTextdraw, layout, drawList, hitTest } from '../web/textdraw.js';
 import { diffTextdraw, detectStyle, applyEdits, createBlock, nextHandle, findDeclaration, deleteRange, hunks } from '../web/tdwrite.js';
 
@@ -298,5 +299,20 @@ const longNames = await compile({
 });
 assert.ok(longNames.ok, JSON.stringify(longNames.messages));
 assert.deepStrictEqual(longNames.messages, []);
+
+const loose = 'new Text: Caixa[2];\n\nCaixa[0] = TextDrawCreate(100.0, 120.0, "LD_SPAC:white");\nTextDrawTextSize(Caixa[0], 80.0, 40.0);\nTextDrawFont(Caixa[0], TEXT_DRAW_FONT_SPRITE_DRAW);\n\n####################\n\nCaixa[1] = TextDrawCreate(140.0, 130.0, "Oi");\nTextDrawLetterSize(Caixa[1], 0.3, 1.2);\n';
+assert.strictEqual(parseSources([['solto.txt', loose]]).tds.length, 0);
+const looseParsed = parseSources([['solto.txt', loose]], { loose: new Set(['solto.txt']) });
+assert.deepStrictEqual(looseParsed.groups.map((g) => [g.label, g.tds.length]), [['Caixa', 2]]);
+for (const api of ['omp', 'samp']) for (const layout of ['array', 'single']) for (const kind of ['global', 'player']) {
+  const fs = exportCode(looseParsed.tds.map((t) => t.values), { name: 'Caixa', api, layout, kind, script: true });
+  const built = await compile({ files: [{ path: 'fs.pwn', data: toBytes(fs) }], main: 'fs.pwn', builtin: includes });
+  assert.ok(built.ok, `${api} ${layout} ${kind}: ${JSON.stringify(built.messages)}`);
+  assert.deepStrictEqual(built.messages, [], `${api} ${layout} ${kind}`);
+}
+const plain = exportCode(looseParsed.tds.map((t) => t.values), { name: 'Caixa', kind: 'global', functions: false });
+assert.ok(plain.startsWith('new Text:Caixa[2];'));
+assert.strictEqual(parseSources([['p.pwn', plain]], { loose: new Set(['p.pwn']) }).tds.length, 2);
+assert.ok(!plain.includes('TextDrawLetterSize(Caixa[0]'));
 
 console.log('ok');
