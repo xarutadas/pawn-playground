@@ -4,6 +4,15 @@ Escreva e compile Pawn no navegador, e edite os textdraws do seu gamemode visual
 
 Fiz isso pensando em quem está começando no SA-MP. As vezes montar o ambiente costuma levar mais tempo que escrever o primeiro comando.
 
+**Acesse:** https://xarutadas.github.io/pawn-playground/
+
+## Começando
+
+1. Escreva no rascunho ou abra a pasta do seu servidor em **Abrir pasta** (ou um `.zip`, ou arraste a pasta para a página).
+2. Aperte **Compilar** (Ctrl+Enter ou ⌘+Enter). Os erros aparecem na aba **Problemas**; clique num deles para ir até a linha.
+3. Baixe o `.amx` em **Baixar .amx**.
+4. Para mexer nos textdraws, troque para a aba **Textdraws** no topo.
+
 ## O que dá para fazer
 
 - Escrever o script com realce de sintaxe, autocomplete das natives, assinatura das funções e seletor de cor.
@@ -14,7 +23,7 @@ Fiz isso pensando em quem está começando no SA-MP. As vezes montar o ambiente 
 
 ### Servidor inteiro
 
-Dá para abrir a pasta do servidor (ou um `.zip`, ou arrastar para a página). O arquivo principal é detectado pelo `config.json` ou `server.cfg`, mesmo quando o servidor está dentro de outra pasta, os includes pelo `qawno/include` ou `pawno/include`, e a compilação usa os seus includes de verdade. Nomes de até 63 caracteres e includes com barra invertida (`<YSI_Coding\y_va>`) funcionam como no compilador do qawno. Os arquivos são lidos só quando precisam ser lidos, então pasta com backups e `.amx` grandes abre normalmente. No Chrome e no Edge, Ctrl+S grava direto no disco.
+Dá para abrir a pasta do servidor (ou um `.zip` sem senha, ou arrastar para a página). O arquivo principal é detectado pelo `config.json` ou `server.cfg`, mesmo quando o servidor está dentro de outra pasta, os includes pelo `qawno/include` ou `pawno/include`, e a compilação usa os seus includes de verdade. Nomes de até 63 caracteres e includes com barra invertida (`<YSI_Coding\y_va>`) funcionam como no compilador do qawno. Os arquivos são lidos só quando precisam ser lidos, então pasta com backups e `.amx` grandes abre normalmente. No Chrome e no Edge, Ctrl+S grava direto no disco.
 
 ### Editor de textdraws
 
@@ -26,6 +35,8 @@ Também dá para trabalhar sem abrir o servidor:
 - **Exportar:** gera o código do grupo aberto, para copiar ou baixar. Dá para escolher open.mp ou SA-MP, global ou do jogador, array ou uma variável por textdraw, cor em hexadecimal ou decimal, e incluir as funções `_Criar`, `_Mostrar`, `_Esconder` e `_Destruir` ou um filterscript de teste com comando.
 - **Escolher sprite:** navegador visual com todas as texturas do jogo, com busca.
 - **Print do jogo como fundo:** carregue uma print do seu GTA para alinhar os textdraws com o que aparece na tela.
+
+Atalhos no palco: `1` a `5` trocam a ferramenta (selecionar, texto, caixa, sprite, modelo), setas movem 1 ponto (Shift: 10), `Ctrl+D` duplica, `Delete` apaga, `Ctrl+Z` desfaz, `G` liga a grade e `F` ajusta o zoom. Shift+clique seleciona vários.
 
 Os sprites (`LD_SPAC:white`, `LD_POKE:cd1d`, `PARTICLE:lamp_shad_64`, `samaps:gtasamapbit1`, `hud:radar_cash`...) usam as texturas do próprio jogo, que ficam em `web/sprites`. Para gerar de novo a partir de uma instalação do GTA:
 
@@ -92,6 +103,21 @@ textdraws do código ──► editor visual ──► só os argumentos alterad
 
 - O compilador roda num Web Worker, então compilar um gamemode grande não trava a página.
 - Os arquivos do projeto são lidos direto do disco ou do `.zip`, sem passar por nenhum servidor.
+
+## Arquivos
+
+| Caminho | O que tem |
+|---|---|
+| `web/app.js` | Interface: projeto, abas, compilação, console e problemas |
+| `web/editor.js` | Editor de código (Monaco), autocomplete e correções rápidas |
+| `web/playground.js`, `web/worker.js` | Chamada do compilador em WebAssembly |
+| `web/project.js` | Abrir pasta e `.zip`, detectar o arquivo principal e os includes |
+| `web/hints.js` | Regras das dicas |
+| `web/tdeditor.js` | Editor de textdraws |
+| `web/tdparse.js`, `web/tdwrite.js`, `web/tdexport.js` | Leitura, alteração e exportação de textdraws no código |
+| `web/textdraw.js` | Desenho dos textdraws na tela |
+| `web/include/` | Includes do rascunho |
+| `tools/` | Geração dos sprites e dos modelos a partir do jogo |
 
 ## Contribuindo
 
