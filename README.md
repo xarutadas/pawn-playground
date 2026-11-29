@@ -1,21 +1,21 @@
 # Pawn Playground
 
-Escreva/compile Pawn no navegador e veja rodando na hora: jogadores conectando, chat, comandos, diálogos, timers e gametext, sem instalar servidor, sem GTA e sem compilador na máquina.
+Escreva/compile Pawn no navegador e simule um ambiente de gameplay no servidor: jogadores conectando, chat, comandos, diálogos e timers, sem instalar servidor, sem GTA e sem compilador na máquina.
 
-Fiz isso pensando em quem está começando com SA-MP/open.mp. Montar o ambiente costuma levar mais tempo que escrever o primeiro comando, e pedir ajuda fica muito mais fácil quando dá para mandar um link com o código rodando.
+Fiz isso pensando em quem está começando no SA-MP. As vezes montar o ambiente costuma levar mais tempo que escrever o primeiro comando.
 
 ## O que dá para fazer
 
 - Escrever o script com realce de sintaxe, autocomplete das natives, assinatura das funções e seletor de cor.
 - Compilar com o compilador Pawn 3.10.11 (o mesmo da comunidade open.mp), rodando dentro do navegador.
 - Conectar jogadores falsos, falar no chat como cada um e usar comandos.
-- Ver os diálogos (msgbox, input, password, list, tablist e tablist com cabeçalho), o chat com cores, o HUD de dinheiro e vida e os gametexts.
+- Ver os dialogs (msgbox, input, password, list, tablist e tablist com cabeçalho), o chat com cores, o HUD de dinheiro e vida e os gametexts.
 - Ver o erro de execução com arquivo e linha, do jeito que o crashdetect mostraria. Ex.: `Run time error 4` em `gamemode.pwn:17 em cmd_vip`.
 - Inspecionar o estado de cada jogador (dinheiro, vida, posição, PVars...) e do servidor.
 - Baixar o `.amx` compilado.
 - Compartilhar o código por link. O código vai comprimido na própria URL, não fica salvo em servidor nenhum.
 
-Se o código entrar num laço infinito, o servidor é desligado depois de 4 segundos e a página continua funcionando.
+Se o código entrar num loop infinito, o servidor é desligado depois de 4 segundos e a página continua funcionando.
 
 ### Servidor inteiro
 
