@@ -1,7 +1,7 @@
 import { examples } from './examples.js';
 import { loadIncludes } from './includes.js';
 import { createEditor, parseIncludes } from './editor.js';
-import { drawScene, hitTest, SCREEN_W, SCREEN_H } from './textdraw.js';
+import { drawScene, hitTest, onSprites, SCREEN_W, SCREEN_H } from './textdraw.js';
 import { tokenize, reachableFiles } from './tdparse.js';
 import { createTdEditor } from './tdeditor.js';
 import { parseProgram, expand, playerDims } from './vars.js';
@@ -698,6 +698,7 @@ function renderViewport() {
 const tdKey = (td) => (td ? `${td.kind}:${td.id}` : null);
 
 document.fonts?.load('700 16px Jost').then(() => renderTextdraws(), () => {});
+onSprites(() => renderTextdraws());
 
 function renderTextdraws() {
   const canvas = $('td-canvas');

@@ -25,6 +25,69 @@ export const SPRITES = [
   'hud:radar_burgerShot', 'hud:radar_police', 'hud:radar_hostpital', 'hud:radar_gangB', 'hud:radar_ammugun', 'hud:radar_cash',
 ];
 
+const sprites = { index: null, loading: null, images: new Map(), tinted: new Map(), listeners: new Set() };
+const canLoad = typeof Image !== 'undefined' && typeof fetch !== 'undefined' && typeof document !== 'undefined';
+
+export function onSprites(fn) {
+  sprites.listeners.add(fn);
+}
+
+const notify = () => sprites.listeners.forEach((fn) => fn());
+
+function loadIndex() {
+  if (!canLoad || sprites.loading) return;
+  sprites.loading = fetch(new URL('./sprites/index.json', import.meta.url))
+    .then((r) => (r.ok ? r.json() : {}))
+    .catch(() => ({}))
+    .then((index) => { sprites.index = index; notify(); });
+}
+
+export function spriteNames() {
+  loadIndex();
+  if (!sprites.index) return SPRITES;
+  const all = [];
+  for (const [lib, names] of Object.entries(sprites.index)) for (const n of Object.keys(names)) all.push(`${lib}:${n}`);
+  return all;
+}
+
+function spriteImage(name) {
+  loadIndex();
+  const [lib, tex] = name.split(':');
+  if (!sprites.index?.[lib]?.[tex]) return null;
+  let img = sprites.images.get(name);
+  if (!img) {
+    img = new Image();
+    img.onload = notify;
+    img.src = new URL(`./sprites/${lib}/${tex}.png`, import.meta.url).href;
+    sprites.images.set(name, img);
+  }
+  return img.complete && img.naturalWidth ? img : null;
+}
+
+function tinted(name, img, color) {
+  const key = `${name}|${color >>> 0}`;
+  let c = sprites.tinted.get(key);
+  if (c) return c;
+  c = document.createElement('canvas');
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(img, 0, 0);
+  const data = x.getImageData(0, 0, c.width, c.height);
+  const k = [(color >>> 24) & 255, (color >>> 16) & 255, (color >>> 8) & 255, color & 255].map((v) => v / 255);
+  const d = data.data;
+  for (let i = 0; i < d.length; i += 4) {
+    d[i] *= k[0];
+    d[i + 1] *= k[1];
+    d[i + 2] *= k[2];
+    d[i + 3] *= k[3];
+  }
+  x.putImageData(data, 0, 0);
+  if (sprites.tinted.size > 400) sprites.tinted.clear();
+  sprites.tinted.set(key, c);
+  return c;
+}
+
 export function newTextdraw(overrides = {}) {
   return {
     x: 320, y: 200, text: 'Texto', font: 1, letterW: 0.48, letterH: 1.12, textW: 1280, textH: 1280,
@@ -138,10 +201,38 @@ export function bounds(ctx, td) {
   return b;
 }
 
+function mipFor(c, px) {
+  c.mips ||= [c];
+  let level = c.mips[0];
+  for (let i = 1; level.width / 2 >= px && level.width > 1 && level.height > 1; i++) {
+    if (!c.mips[i]) {
+      const prev = c.mips[i - 1];
+      const m = document.createElement('canvas');
+      m.width = Math.max(1, prev.width >> 1);
+      m.height = Math.max(1, prev.height >> 1);
+      m.getContext('2d').drawImage(prev, 0, 0, m.width, m.height);
+      c.mips[i] = m;
+    }
+    level = c.mips[i];
+  }
+  return level;
+}
+
 function drawSprite(ctx, td, box) {
   const name = String(td.text).toLowerCase();
   ctx.fillStyle = rgba(td.color);
   const { x, y, w, h } = box;
+  const img = spriteImage(name);
+  if (img) {
+    ctx.save();
+    ctx.translate(x + w / 2, y + h / 2);
+    ctx.scale(td.textW < 0 ? -1 : 1, td.textH < 0 ? -1 : 1);
+    const m = ctx.getTransform();
+    const px = Math.max(w * Math.hypot(m.a, m.b), h * Math.hypot(m.c, m.d));
+    ctx.drawImage(mipFor(tinted(name, img, td.color), px), -w / 2, -h / 2, w, h);
+    ctx.restore();
+    return;
+  }
   if (/ld_beat:chit|ld_pool:ball|ld_beat:cring/.test(name)) {
     ctx.beginPath();
     const k = name === 'ld_beat:chit' ? 0.35 : 0.5;

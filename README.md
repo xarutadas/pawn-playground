@@ -27,6 +27,14 @@ Na aba **Textdraws**, os textdraws do código aparecem agrupados (arrays por var
 
 Os textdraws também aparecem na tela do jogo simulado, com `SelectTextDraw` e clique (`OnPlayerClickTextDraw` / `OnPlayerClickPlayerTextDraw`).
 
+Os sprites (`LD_SPAC:white`, `LD_POKE:cd1d`, `PARTICLE:lamp_shad_64`, `samaps:gtasamapbit1`, `hud:radar_cash`...) usam as texturas do próprio jogo, que ficam em `web/sprites`. Para gerar de novo a partir de uma instalação do GTA:
+
+```sh
+node tools/sprites.mjs "C:/Games/GTA San Andreas" web/sprites
+```
+
+Dá para passar mais de uma pasta do GTA; quando a mesma textura aparece em mais de uma, fica a de maior resolução.
+
 ### Depuração sem printf
 
 - **Variáveis ao vivo:** o Inspetor mostra as variáveis globais e as do jogador selecionado (`Logado[playerid]`, `Senha[playerid]`, campos de `enum` como `Conta[playerid][cDinheiro]`), atualizadas a cada ação.
@@ -108,3 +116,5 @@ A forma mais útil de ajudar é implementar natives que faltam. Cada uma é uma 
 O código deste projeto está sob a licença MIT.
 
 O compilador e a máquina virtual Pawn são da ITB CompuPhase, com as melhorias da comunidade em [pawn-lang/compiler](https://github.com/pawn-lang/compiler) e [openmultiplayer/compiler](https://github.com/openmultiplayer/compiler), distribuídos sob a licença zLib (veja `web/LICENSE-pawn.txt`).
+
+As texturas em `web/sprites` são do GTA San Andreas (Rockstar Games) e do SA-MP, e pertencem aos seus donos.

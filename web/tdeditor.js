@@ -1,4 +1,4 @@
-import { SCREEN_W, SCREEN_H, FONTS, SPRITES, LINE_PER_UNIT, BOX_PAD, ALIGN, newTextdraw, drawList, bounds, layout, hitTest } from './textdraw.js';
+import { SCREEN_W, SCREEN_H, FONTS, spriteNames, onSprites, LINE_PER_UNIT, BOX_PAD, ALIGN, newTextdraw, drawList, bounds, layout, hitTest } from './textdraw.js';
 import { parseSources } from './tdparse.js';
 import { diffTextdraw, detectStyle, createBlock, nextHandle, findDeclaration, deleteRange, hunks, EDITABLE } from './tdwrite.js';
 
@@ -704,7 +704,7 @@ export function createTdEditor(root, host) {
       el('div', { class: 'tdw-row' },
         el('button', { class: 'btn', type: 'button', text: 'Duplicar', onclick: duplicateSelected }),
         el('button', { class: 'btn', type: 'button', text: 'Apagar', onclick: deleteSelected })),
-      el('datalist', { id: 'tdw-sprites' }, ...SPRITES.map((s) => el('option', { value: s })))];
+      el('datalist', { id: 'tdw-sprites' }, ...spriteNames().map((s) => el('option', { value: s })))];
     ui.props.append(...parts.filter(Boolean));
   }
 
@@ -926,6 +926,7 @@ export function createTdEditor(root, host) {
   });
 
   new ResizeObserver(() => { if (!root.hidden) renderStage(); }).observe(ui.stage);
+  onSprites(() => { if (!root.hidden) renderStage(); });
   document.fonts?.load('700 16px Jost').then(() => { if (!root.hidden) renderStage(); }, () => {});
 
   return {
