@@ -226,26 +226,39 @@ function drawModel(ctx, td, box) {
   const { x, y, w, h } = box;
   ctx.fillStyle = rgba(td.bgColor);
   ctx.fillRect(x, y, w, h);
+  const id = td.model | 0;
+  if (id === 19300) return;
+  const s = Math.min(w, h) / 2 / Math.max(0.3, td.zoom || 1);
   ctx.save();
   ctx.translate(x + w / 2, y + h / 2);
-  const s = Math.min(w, h) / 2.6 / Math.max(0.2, td.zoom || 1);
   ctx.rotate(((td.rotZ || 0) * Math.PI) / 180);
-  ctx.strokeStyle = 'rgba(255,255,255,.55)';
-  ctx.lineWidth = Math.max(0.6, s * 0.06);
+  ctx.strokeStyle = 'rgba(255,255,255,.28)';
+  ctx.fillStyle = 'rgba(255,255,255,.12)';
+  ctx.lineWidth = Math.max(0.4, s * 0.05);
   ctx.beginPath();
-  ctx.moveTo(-s, s * 0.25);
-  ctx.lineTo(-s * 0.55, -s * 0.35);
-  ctx.lineTo(s * 0.45, -s * 0.35);
-  ctx.lineTo(s, s * 0.25);
-  ctx.closePath();
+  if (id >= 0 && id <= 311) {
+    ctx.arc(0, -s * 0.62, s * 0.16, 0, Math.PI * 2);
+    ctx.moveTo(-s * 0.26, -s * 0.38);
+    ctx.lineTo(s * 0.26, -s * 0.38);
+    ctx.lineTo(s * 0.2, s * 0.85);
+    ctx.lineTo(-s * 0.2, s * 0.85);
+    ctx.closePath();
+  } else if (id >= 400 && id <= 611) {
+    ctx.moveTo(-s * 0.8, s * 0.2);
+    ctx.lineTo(-s * 0.45, -s * 0.25);
+    ctx.lineTo(s * 0.35, -s * 0.25);
+    ctx.lineTo(s * 0.8, s * 0.2);
+    ctx.closePath();
+  } else {
+    ctx.rect(-s * 0.35, -s * 0.35, s * 0.7, s * 0.7);
+  }
+  ctx.fill();
   ctx.stroke();
   ctx.restore();
-  ctx.fillStyle = 'rgba(255,255,255,.75)';
-  ctx.font = `600 ${Math.max(4, Math.min(9, h / 6)).toFixed(1)}px Arial, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'bottom';
-  ctx.fillText(`modelo ${td.model}`, x + w / 2, y + h - 2, w - 4);
-  ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(255,255,255,.4)';
+  ctx.font = `600 ${Math.max(3, Math.min(5, h / 7)).toFixed(1)}px Arial, sans-serif`;
+  ctx.textBaseline = 'top';
+  ctx.fillText(String(id), x + 1.5, y + 1.5, w - 3);
 }
 
 export function draw(ctx, td, { hoverColor = null, phase = null } = {}) {
