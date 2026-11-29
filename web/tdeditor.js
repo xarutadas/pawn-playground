@@ -208,19 +208,21 @@ export function createTdEditor(root, host) {
     const btn = (props, label, kbd) => el('button', { type: 'button', ...props }, label, kbd ? el('kbd', { text: kbd }) : null);
     ui.toolbar.replaceChildren(
       el('div', { class: 'tdw-tools' }, ...TOOLS.map((t) => btn({ class: 'tdw-tool', 'aria-pressed': String(st.tool === t.id), title: t.hint, onclick: () => setTool(t.id) }, t.label, t.key))),
+      el('div', { class: 'tdw-tools' },
       el('span', { class: 'tdw-divider' }),
       btn({ class: 'tdw-tool', 'aria-pressed': String(st.grid), title: 'Grade (G)', onclick: () => { st.grid = !st.grid; renderToolbar(); renderStage(); } }, 'Grade'),
       btn({ class: 'tdw-tool', 'aria-pressed': String(st.context), title: 'Mostrar, apagados, os outros textdraws criados na mesma função', onclick: () => { st.context = !st.context; renderToolbar(); renderStage(); } }, 'Contexto'),
       btn({ class: 'tdw-tool', title: 'Proporção da tela do jogador', onclick: () => { st.aspect = st.aspect === 4 / 3 ? 16 / 9 : 4 / 3; renderToolbar(); renderStage(); } }, st.aspect === 4 / 3 ? '4:3' : '16:9'),
       el('label', { class: 'tdw-bg' }, el('span', { class: 'sr-only', text: 'Fundo' }),
-        el('select', { class: 'select', onchange: (e) => { st.bg = e.target.value; renderStage(); } }, ...BACKGROUNDS.map(([v, l]) => el('option', { value: v, text: l, selected: st.bg === v })))),
+        el('select', { class: 'select', onchange: (e) => { st.bg = e.target.value; renderStage(); } }, ...BACKGROUNDS.map(([v, l]) => el('option', { value: v, text: l, selected: st.bg === v }))))),
+      el('div', { class: 'tdw-tools' },
       el('span', { class: 'tdw-divider' }),
       btn({ class: 'tdw-tool', title: 'Diminuir zoom', onclick: () => zoomTo(st.zoom / 1.25) }, '−'),
       btn({ class: 'tdw-tool tdw-zoom', title: 'Ajustar à tela (F)', onclick: () => zoomTo(1) }, st.zoom === 1 ? 'Ajustar' : `${Math.round(st.zoom * 100)}%`),
       btn({ class: 'tdw-tool', title: 'Aumentar zoom', onclick: () => zoomTo(st.zoom * 1.25) }, '+'),
       el('span', { class: 'tdw-divider' }),
       icon(btn({ class: 'tdw-tool tdw-icon', title: 'Desfazer (Ctrl+Z)', 'aria-label': 'Desfazer', disabled: !st.undo.length, onclick: undo }), 'M5 4 2 7l3 3M2.5 7H10a4 4 0 0 1 0 8H7'),
-      icon(btn({ class: 'tdw-tool tdw-icon', title: 'Refazer (Ctrl+Shift+Z)', 'aria-label': 'Refazer', disabled: !st.redo.length, onclick: redo }), 'M11 4l3 3-3 3M13.5 7H6a4 4 0 0 0 0 8h3'),
+      icon(btn({ class: 'tdw-tool tdw-icon', title: 'Refazer (Ctrl+Shift+Z)', 'aria-label': 'Refazer', disabled: !st.redo.length, onclick: redo }), 'M11 4l3 3-3 3M13.5 7H6a4 4 0 0 0 0 8h3')),
     );
   }
 
