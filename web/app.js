@@ -697,6 +697,8 @@ function renderViewport() {
 
 const tdKey = (td) => (td ? `${td.kind}:${td.id}` : null);
 
+document.fonts?.load('700 16px Jost').then(() => renderTextdraws(), () => {});
+
 function renderTextdraws() {
   const canvas = $('td-canvas');
   const vp = $('viewport');

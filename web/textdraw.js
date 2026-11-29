@@ -1,16 +1,18 @@
 export const SCREEN_W = 640;
 export const SCREEN_H = 448;
 export const LINE_PER_UNIT = 9;
-export const FONT_PX_PER_UNIT = 11;
-export const BASELINE = 0.92;
-export const NATURAL_ASPECT = 0.45;
+export const CAP_PER_UNIT = 5;
+export const BASELINE_PER_UNIT = 7.7;
+export const WIDTH_PER_UNIT = 28;
+export const GAP_PER_UNIT = 2.5;
+export const SPACE_EXTRA = 0.13;
 export const BOX_PAD = 2;
 
 export const FONTS = [
-  { id: 0, name: 'Gótica', family: 'Georgia, "Times New Roman", serif', weight: 700, style: 'italic', upper: false },
-  { id: 1, name: 'Padrão', family: 'Arial, Helvetica, sans-serif', weight: 700, style: 'normal', upper: false },
-  { id: 2, name: 'Maiúsculas', family: 'Arial, Helvetica, sans-serif', weight: 700, style: 'normal', upper: true, spacing: 0.06 },
-  { id: 3, name: 'Título', family: '"Big Shoulders Display", Impact, sans-serif', weight: 800, style: 'normal', upper: false },
+  { id: 0, name: 'Gótica', family: 'Georgia, "Times New Roman", serif', weight: 700, style: 'italic', upper: false, cap: 0.69 },
+  { id: 1, name: 'Padrão', family: 'Jost, "Century Gothic", Futura, Arial, sans-serif', weight: 700, style: 'normal', upper: false, cap: 0.7 },
+  { id: 2, name: 'Maiúsculas', family: 'Jost, "Century Gothic", Futura, Arial, sans-serif', weight: 700, style: 'normal', upper: true, cap: 0.7 },
+  { id: 3, name: 'Título', family: '"Big Shoulders Display", Impact, sans-serif', weight: 800, style: 'normal', upper: false, cap: 0.75 },
   { id: 4, name: 'Sprite', sprite: true },
   { id: 5, name: 'Modelo 3D', model: true },
 ];
@@ -18,7 +20,7 @@ export const FONTS = [
 export const ALIGN = { LEFT: 1, CENTER: 2, RIGHT: 3 };
 
 export const SPRITES = [
-  'LD_SPAC:white', 'LD_SPAC:black', 'LD_BEAT:chit', 'LD_POOL:ball', 'LD_BUM:blkdot', 'LD_DUAL:white', 'LD_OTB2:butnA',
+  'LD_SPAC:white', 'LD_SPAC:black', 'LD_BEAT:chit', 'LD_POOL:ball', 'LD_BUM:blkdot', 'LD_POKE:cd1d', 'PARTICLE:lamp_shad_64', 'LD_DUAL:white', 'LD_OTB2:butnA',
   'LD_BEAT:cring', 'LD_BEAT:up', 'LD_BEAT:down', 'LD_BEAT:left', 'LD_BEAT:right', 'LD_DRV:tvcorn', 'LD_DRV:silboard',
   'hud:radar_burgerShot', 'hud:radar_police', 'hud:radar_hostpital', 'hud:radar_gangB', 'hud:radar_ammugun', 'hud:radar_cash',
 ];
@@ -87,19 +89,26 @@ export function layout(ctx, td) {
     const h = td.textH;
     return { kind: f.sprite ? 'sprite' : 'model', box: { x: Math.min(td.x, td.x + w), y: Math.min(td.y, td.y + h), w: Math.abs(w), h: Math.abs(h) } };
   }
-  const lineH = Math.abs(td.letterH) * LINE_PER_UNIT;
-  const fontPx = Math.max(0.5, Math.abs(td.letterH) * FONT_PX_PER_UNIT);
-  const sx = td.letterH ? Math.abs(td.letterW / td.letterH) / NATURAL_ASPECT : 1;
+  const lw = Math.abs(td.letterW);
+  const lh = Math.abs(td.letterH);
+  const flipX = td.letterW < 0 ? -1 : 1;
+  const flipY = td.letterH < 0 ? -1 : 1;
+  const lineH = lh * LINE_PER_UNIT;
+  const fontPx = Math.max(0.5, (lh * CAP_PER_UNIT) / f.cap);
+  const sx = (WIDTH_PER_UNIT * lw) / fontPx;
+  const gap = GAP_PER_UNIT * lw;
   const lines = parseRuns(td.text, td.color, f.upper);
   ctx.font = fontCss(f, fontPx);
-  const spacing = (f.spacing || 0) * fontPx;
-  const widths = lines.map((runs) => runs.reduce((w, r) => w + (ctx.measureText(r.text).width + spacing * r.text.length) * sx, 0));
+  const advance = (ch) => (ctx.measureText(ch).width + (ch === ' ' ? SPACE_EXTRA * fontPx : 0)) * sx + gap;
+  for (const runs of lines) for (const r of runs) r.adv = [...r.text].map(advance);
+  const widths = lines.map((runs) => Math.max(0, runs.reduce((w, r) => w + r.adv.reduce((a, x) => a + x, 0), 0) - gap));
   const textWidth = Math.max(0, ...widths);
   const height = Math.max(1, lines.length) * lineH;
   let left;
   if (td.align === ALIGN.CENTER) left = td.x - textWidth / 2;
   else if (td.align === ALIGN.RIGHT) left = td.x - textWidth;
   else left = td.x;
+  const top = flipY < 0 ? td.y - height : td.y;
   let box = null;
   if (td.box) {
     let bx0;
@@ -115,10 +124,10 @@ export function layout(ctx, td) {
       bx0 = td.x;
       bx1 = td.textW > td.x ? Math.min(td.textW, SCREEN_W * 2) : td.x + textWidth;
     }
-    box = { x: bx0 - BOX_PAD, y: td.y - BOX_PAD, w: bx1 - bx0 + BOX_PAD * 2, h: height + BOX_PAD * 2 };
+    box = { x: bx0 - BOX_PAD, y: top - BOX_PAD, w: bx1 - bx0 + BOX_PAD * 2, h: height + BOX_PAD * 2 };
   }
-  const textBox = { x: left, y: td.y, w: textWidth, h: height };
-  return { kind: 'text', font: f, fontPx, lineH, sx, spacing, lines, widths, left, box, textBox };
+  const textBox = { x: left, y: top, w: textWidth, h: height };
+  return { kind: 'text', font: f, fontPx, lineH, sx, gap, flipX, flipY, lines, widths, left, box, textBox };
 }
 
 export function bounds(ctx, td) {
@@ -133,9 +142,10 @@ function drawSprite(ctx, td, box) {
   const name = String(td.text).toLowerCase();
   ctx.fillStyle = rgba(td.color);
   const { x, y, w, h } = box;
-  if (/ld_beat:chit|ld_pool:ball|ld_bum:blkdot|ld_beat:cring/.test(name)) {
+  if (/ld_beat:chit|ld_pool:ball|ld_beat:cring/.test(name)) {
     ctx.beginPath();
-    ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+    const k = name === 'ld_beat:chit' ? 0.35 : 0.5;
+    ctx.ellipse(x + w / 2, y + h / 2, w * k, h * k, 0, 0, Math.PI * 2);
     if (name.includes('cring')) { ctx.lineWidth = Math.max(1, Math.min(w, h) * 0.12); ctx.strokeStyle = rgba(td.color); ctx.stroke(); } else ctx.fill();
     return;
   }
@@ -144,6 +154,36 @@ function drawSprite(ctx, td, box) {
     ctx.beginPath();
     const pts = { up: [[0.5, 0], [1, 1], [0, 1]], down: [[0, 0], [1, 0], [0.5, 1]], left: [[1, 0], [1, 1], [0, 0.5]], right: [[0, 0], [1, 0.5], [0, 1]] }[dir];
     pts.forEach(([px, py], i) => (i ? ctx.lineTo(x + px * w, y + py * h) : ctx.moveTo(x + px * w, y + py * h)));
+    ctx.fill();
+    return;
+  }
+  if (name.startsWith('particle:lamp_shad')) {
+    const c = td.color >>> 0;
+    const a = (c & 255) / 255;
+    const base = `${(c >>> 24) & 255},${(c >>> 16) & 255},${(c >>> 8) & 255}`;
+    ctx.save();
+    ctx.translate(x + w / 2, y + h / 2);
+    ctx.scale((td.textW < 0 ? -1 : 1) * (w / 2 || 1), (td.textH < 0 ? -1 : 1) * (h || 1));
+    const g = ctx.createRadialGradient(0, 0.5, 0, 0, 0.5, 1);
+    [[0, 0.75], [0.45, 0.7], [0.75, 0.33], [1, 0]].forEach(([t, k]) => g.addColorStop(t, `rgba(${base},${(a * k).toFixed(3)})`));
+    ctx.fillStyle = g;
+    ctx.fillRect(-1, -0.5, 2, 1);
+    ctx.restore();
+    return;
+  }
+  if (/^ld_poke:cd/.test(name) && name !== 'ld_poke:cdback') {
+    const rx = w * 0.08;
+    const ry = h * 0.08;
+    ctx.beginPath();
+    ctx.moveTo(x + rx, y);
+    ctx.lineTo(x + w - rx, y);
+    ctx.ellipse(x + w - rx, y + ry, rx, ry, 0, -Math.PI / 2, 0);
+    ctx.lineTo(x + w, y + h - ry);
+    ctx.ellipse(x + w - rx, y + h - ry, rx, ry, 0, 0, Math.PI / 2);
+    ctx.lineTo(x + rx, y + h);
+    ctx.ellipse(x + rx, y + h - ry, rx, ry, 0, Math.PI / 2, Math.PI);
+    ctx.lineTo(x, y + ry);
+    ctx.ellipse(x + rx, y + ry, rx, ry, 0, Math.PI, Math.PI * 1.5);
     ctx.fill();
     return;
   }
@@ -159,7 +199,7 @@ function drawSprite(ctx, td, box) {
     return;
   }
   ctx.fillRect(x, y, w, h);
-  const known = /ld_spac:white|ld_spac:black|ld_dual:white|ld_otb2:butna|ld_drv:silboard/.test(name);
+  const known = /ld_spac:white|ld_spac:black|ld_bum:blkdot|ld_dual:white|ld_otb2:butna|ld_drv:silboard/.test(name);
   if (!known) {
     ctx.save();
     ctx.beginPath();
@@ -202,59 +242,73 @@ function drawModel(ctx, td, box) {
   ctx.textAlign = 'left';
 }
 
-export function draw(ctx, td, { hoverColor = null } = {}) {
+export function draw(ctx, td, { hoverColor = null, phase = null } = {}) {
   const l = layout(ctx, td);
+  if (phase === 'text' && l.kind !== 'text') return;
   if (l.kind === 'sprite') return drawSprite(ctx, hoverColor ? { ...td, color: hoverColor } : td, l.box);
   if (l.kind === 'model') return drawModel(ctx, td, l.box);
-  if (l.box) {
+  if (l.box && phase !== 'text') {
     ctx.fillStyle = rgba(td.boxColor);
     ctx.fillRect(l.box.x, l.box.y, l.box.w, l.box.h);
   }
+  if (phase === 'back') return;
   ctx.font = fontCss(l.font, l.fontPx);
   ctx.textBaseline = 'alphabetic';
+  const lh = Math.abs(td.letterH);
   const pass = (dx, dy, colorOf) => {
     l.lines.forEach((runs, i) => {
-      let cx = td.align === ALIGN.CENTER ? td.x - l.widths[i] / 2 : td.align === ALIGN.RIGHT ? td.x - l.widths[i] : td.x;
-      const cy = td.y + i * l.lineH + l.lineH * BASELINE;
+      const w = l.widths[i];
+      const x0 = td.align === ALIGN.CENTER ? td.x - w / 2 : td.align === ALIGN.RIGHT ? td.x - w : td.x;
+      const by = td.y + l.flipY * (i * l.lineH + lh * BASELINE_PER_UNIT);
+      let cx = 0;
       for (const run of runs) {
-        ctx.save();
-        ctx.translate(cx + dx, cy + dy);
-        ctx.scale(l.sx, 1);
         ctx.fillStyle = colorOf(run);
-        if (l.spacing) {
-          let px = 0;
-          for (const ch of run.text) { ctx.fillText(ch, px, 0); px += ctx.measureText(ch).width + l.spacing; }
-        } else ctx.fillText(run.text, 0, 0);
-        ctx.restore();
-        cx += (ctx.measureText(run.text).width + l.spacing * run.text.length) * l.sx;
+        [...run.text].forEach((ch, k) => {
+          const gx = l.flipX < 0 ? x0 + w - cx : x0 + cx;
+          ctx.save();
+          ctx.translate(gx + dx, by + dy);
+          ctx.scale(l.sx * l.flipX, l.flipY);
+          ctx.fillText(ch, 0, 0);
+          ctx.restore();
+          cx += run.adv[k];
+        });
       }
     });
   };
   const bg = rgba(td.bgColor);
   const o = Math.max(0, td.outline | 0);
   if (o > 0) {
-    const d = o * 0.6;
+    const d = o * 0.5;
     for (const [dx, dy] of [[-d, -d], [d, -d], [-d, d], [d, d], [0, -d], [0, d], [-d, 0], [d, 0]]) pass(dx, dy, () => bg);
   } else if ((td.shadow | 0) > 0) {
-    const d = (td.shadow | 0) * 0.6;
+    const d = (td.shadow | 0) * 0.5;
     pass(d, d, () => bg);
   }
   pass(0, 0, (run) => (hoverColor ? rgba(hoverColor) : rgba(run.color)));
 }
 
+export function drawList(ctx, list, hoverColorOf = () => null) {
+  for (const phase of ['back', 'text']) for (const td of list) draw(ctx, td, { hoverColor: hoverColorOf(td), phase });
+}
+
 export function drawScene(ctx, list, { width, height, hover = null, hoverColor = null } = {}) {
   ctx.save();
   ctx.scale(width / SCREEN_W, height / SCREEN_H);
-  for (const td of list) draw(ctx, td, { hoverColor: hover === td && hoverColor ? hoverColor : null });
+  drawList(ctx, list, (td) => (hover === td && hoverColor ? hoverColor : null));
   ctx.restore();
 }
 
 export function hitTest(ctx, list, x, y, filter = () => true) {
+  const inside = (b) => b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
   for (let i = list.length - 1; i >= 0; i--) {
     const td = list[i];
     if (!filter(td)) continue;
-    const b = bounds(ctx, td);
-    if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return td;
+    const l = layout(ctx, td);
+    if (l.kind === 'text' && l.textBox.w > 0 && inside(l.textBox)) return td;
+  }
+  for (let i = list.length - 1; i >= 0; i--) {
+    const td = list[i];
+    if (filter(td) && inside(bounds(ctx, td))) return td;
   }
   return null;
 }

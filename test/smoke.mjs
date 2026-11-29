@@ -6,6 +6,7 @@ import { examples } from '../web/examples.js';
 import { parseSources, evalExpr } from '../web/tdparse.js';
 import { parseProgram, expand, playerDims } from '../web/vars.js';
 import { analyze } from '../web/hints.js';
+import { newTextdraw, layout, drawList, hitTest } from '../web/textdraw.js';
 import { runSteps, compareRuns, describeStep } from '../web/scenario.js';
 import { diffTextdraw, detectStyle, applyEdits, createBlock, nextHandle, findDeclaration, deleteRange, hunks } from '../web/tdwrite.js';
 
@@ -403,5 +404,19 @@ const s3 = scDiff.find((d) => d.step === 2);
 assert.ok(s3.removed.includes('Pedro_Lima: $6500 · vida 100 · colete 0 · score 0 · seleção de classe'));
 assert.ok(s3.added.includes('Pedro_Lima: $5500 · vida 100 · colete 0 · score 0 · seleção de classe'));
 assert.strictEqual(describeStep(steps[2]), 'Ana_Souza digita /pagar Pedro 1500');
+
+const calls = [];
+const fakeCtx = new Proxy({ measureText: (t) => ({ width: t.length * 5 }), createRadialGradient: () => ({ addColorStop() {} }) }, {
+  get: (o, k) => (k in o ? o[k] : (...a) => calls.push(k)),
+  set: () => true,
+});
+const label = newTextdraw({ x: 100, y: 100, text: 'Oi', letterW: 0.2, letterH: 1 });
+const panel = newTextdraw({ x: 50, y: 50, text: 'LD_SPAC:white', font: 4, textW: 200, textH: 200 });
+drawList(fakeCtx, [label, panel]);
+assert.ok(calls.lastIndexOf('fillRect') < calls.indexOf('fillText'));
+assert.strictEqual(hitTest(fakeCtx, [label, panel], 102, 104), label);
+assert.strictEqual(hitTest(fakeCtx, [label, panel], 60, 60), panel);
+const flipped = layout(fakeCtx, newTextdraw({ x: 10, y: 50, text: 'V', letterW: 0.3, letterH: -1 }));
+assert.strictEqual(flipped.textBox.y, 50 - 9);
 
 console.log('ok');

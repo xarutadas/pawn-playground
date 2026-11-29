@@ -58,7 +58,7 @@ Na aba **Testes**, clique em Gravar, jogue normalmente (conectar, comandos, diá
 | `zcmd`, `izcmd` | Implementação própria, compatível com `CMD:nome(playerid, params[])` |
 | `sscanf2` | Especificadores `i d h x b o n l c f g u r q s z`, opcionais com valor padrão, `p<>` e `{}` |
 
-O que ainda não é simulado: objetos, textdraws, pickups, checkpoints (as funções existem mas não fazem nada), MySQL e plugins fora o sscanf. Quando o script chama uma native que não existe aqui, o console avisa qual é.
+O que ainda não é simulado: objetos, pickups, checkpoints (as funções existem mas não fazem nada), MySQL e plugins fora o sscanf. Quando o script chama uma native que não existe aqui, o console avisa qual é.
 
 ## Rodando localmente
 

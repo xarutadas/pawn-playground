@@ -1,4 +1,4 @@
-import { SCREEN_W, SCREEN_H, FONTS, SPRITES, LINE_PER_UNIT, BOX_PAD, ALIGN, newTextdraw, draw, bounds, layout, hitTest } from './textdraw.js';
+import { SCREEN_W, SCREEN_H, FONTS, SPRITES, LINE_PER_UNIT, BOX_PAD, ALIGN, newTextdraw, drawList, bounds, layout, hitTest } from './textdraw.js';
 import { parseSources } from './tdparse.js';
 import { diffTextdraw, detectStyle, createBlock, nextHandle, findDeclaration, deleteRange, hunks, EDITABLE } from './tdwrite.js';
 
@@ -328,11 +328,13 @@ export function createTdEditor(root, host) {
     if (st.context && current) {
       ctx.save();
       ctx.globalAlpha = 0.28;
-      for (const td of st.parsed.tds) if (td.group !== current.key && td.file === current.file && td.func === current.func && !st.deleted.has(td.uid)) draw(ctx, st.work.get(td.uid) || td.values);
-      for (const c of st.created) if (c.groupKey !== current.key) draw(ctx, c.values);
+      drawList(ctx, [
+        ...st.parsed.tds.filter((td) => td.group !== current.key && td.file === current.file && td.func === current.func && !st.deleted.has(td.uid)).map((td) => st.work.get(td.uid) || td.values),
+        ...st.created.filter((c) => c.groupKey !== current.key).map((c) => c.values),
+      ]);
       ctx.restore();
     }
-    for (const it of list) if (!st.hidden.has(it.id)) draw(ctx, it.values);
+    drawList(ctx, list.filter((it) => !st.hidden.has(it.id)).map((it) => it.values));
     ctx.setLineDash([4 * px, 3 * px]);
     ctx.lineWidth = px;
     if (st.hover && !st.sel.has(st.hover)) {
@@ -924,6 +926,7 @@ export function createTdEditor(root, host) {
   });
 
   new ResizeObserver(() => { if (!root.hidden) renderStage(); }).observe(ui.stage);
+  document.fonts?.load('700 16px Jost').then(() => { if (!root.hidden) renderStage(); }, () => {});
 
   return {
     async open() {
