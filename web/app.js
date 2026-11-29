@@ -647,6 +647,10 @@ function bind() {
     if (!ui.editor || ui.project) return;
     const url = `${location.origin}${location.pathname}#c=${await encode(ui.editor.text(SCRATCH) ?? '')}`;
     history.replaceState(null, '', url);
+    if (matchMedia('(pointer: coarse)').matches && navigator.share) {
+      try { await navigator.share({ title: 'Pawn Playground', url }); } catch {}
+      return;
+    }
     try {
       await navigator.clipboard.writeText(url);
       label.textContent = 'Link copiado';
@@ -783,7 +787,7 @@ async function main() {
   renderTabs();
   ui.worker = spawnWorker();
   renderReopen();
-  line(`Pronto. Escreva seu script e aperte Compilar (${isMac ? '⌘' : 'Ctrl'}+Enter), ou abra a pasta do seu servidor.`, 'system');
+  line(matchMedia('(pointer: coarse)').matches ? 'Pronto. Escreva seu script e aperte Compilar, ou abra o .zip do seu servidor.' : `Pronto. Escreva seu script e aperte Compilar (${isMac ? '⌘' : 'Ctrl'}+Enter), ou abra a pasta do seu servidor.`, 'system');
 }
 
 main();

@@ -138,6 +138,7 @@ function definePawn(monaco, api) {
     ],
     colors: {
       'editor.background': '#131218',
+      focusBorder: '#00000000',
       'editor.foreground': '#e6e0d6',
       'editor.lineHighlightBackground': '#1b1a22',
       'editor.lineHighlightBorder': '#1b1a22',
@@ -260,6 +261,7 @@ export async function createEditor(host, { api, onChange, onRun, onSave }) {
     const monaco = await loadMonaco();
     definePawn(monaco, api);
     await document.fonts?.load('14px "JetBrains Mono"').catch(() => {});
+    const narrow = matchMedia('(max-width: 560px)').matches;
     const editor = monaco.editor.create(host, {
       model: null,
       theme: 'pawn-dusk',
@@ -282,6 +284,7 @@ export async function createEditor(host, { api, onChange, onRun, onSave }) {
       guides: { indentation: true, bracketPairs: false },
       bracketPairColorization: { enabled: false },
       glyphMargin: false,
+      ...(narrow ? { lineNumbersMinChars: 3, lineDecorationsWidth: 6, folding: false, wordWrap: 'on', padding: { top: 10, bottom: 10 } } : {}),
     });
     const models = new Map();
     const views = new Map();

@@ -38,6 +38,7 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+const touch = matchMedia('(pointer: coarse)').matches;
 const round = (v, d = 1) => Math.round(v * 10 ** d) / 10 ** d;
 const sameValues = (a, b) => EDITABLE.every((f) => (typeof a[f] === 'number' && typeof b[f] === 'number' ? Math.abs(a[f] - b[f]) < 1e-6 : a[f] === b[f]));
 const toHex6 = (c) => '#' + ((c >>> 8) & 0xffffff).toString(16).padStart(6, '0');
@@ -308,7 +309,7 @@ export function createTdEditor(root, host) {
   function handlesFor(it) {
     const b = bounds(ctx, it.values);
     const l = layout(ctx, it.values);
-    const r = 5 * (SCREEN_W / st.size.w);
+    const r = (touch ? 7 : 5) * (SCREEN_W / st.size.w);
     const hs = [];
     if (l.kind !== 'text' || l.box) {
       if (l.kind === 'text' && it.values.align === ALIGN.RIGHT) hs.push({ id: 'w', x: b.x, y: b.y + b.h / 2 });
@@ -320,6 +321,7 @@ export function createTdEditor(root, host) {
   }
 
   function renderStage() {
+    ui.stage.style.setProperty('--ar', st.aspect);
     const { w, h } = stageSize();
     st.size = { w, h };
     const dpr = window.devicePixelRatio || 1;
@@ -415,7 +417,8 @@ export function createTdEditor(root, host) {
     }
     const sel = selected();
     if (sel.length === 1) {
-      const hd = handlesFor(sel[0]).find((h) => Math.abs(p.x - h.x) <= h.r && Math.abs(p.y - h.y) <= h.r);
+      const reach = e.pointerType === 'touch' ? 2.2 : 1;
+      const hd = handlesFor(sel[0]).find((h) => Math.abs(p.x - h.x) <= h.r * reach && Math.abs(p.y - h.y) <= h.r * reach);
       if (hd) {
         if (sel[0].td && ['letterW', 'letterH', 'textW', 'textH'].some((f) => sel[0].td.dynamic.has(f))) host.notify('hint', 'Tamanho calculado no código', 'Parte do tamanho deste textdraw vem de uma expressão e não pode ser alterada aqui.');
         checkpoint();
@@ -617,7 +620,7 @@ export function createTdEditor(root, host) {
         g ? el('p', { text: `${g.kind === 'player' ? 'Textdraws do jogador' : g.kind === 'global' ? 'Textdraws globais' : 'Grupo misto'} ${isImported(g.file) ? `importados de ${g.file}` : `criados em ${g.func}`}.` }) : null,
         g ? fileLink(g.file, g.line) : null,
         g && isImported(g.file) ? el('button', { class: 'link tdw-remove', type: 'button', text: 'Remover este código importado', onclick: async () => { if (hasChanges()) return host.notify('hint', 'Aplique antes', 'Aplique ou descarte as alterações antes de remover.'); st.imports.delete(g.file); saveImports(); await load(); } }) : null,
-        el('p', { class: 'tdw-help', text: 'Clique num textdraw no palco ou na lista de camadas para editar. Shift+clique seleciona vários.' }),
+        el('p', { class: 'tdw-help', text: touch ? 'Toque num textdraw no palco ou na lista de camadas para editar.' : 'Clique num textdraw no palco ou na lista de camadas para editar. Shift+clique seleciona vários.' }),
         el('dl', { class: 'tdw-keys' },
           ...[['1 a 5', 'ferramentas'], ['Setas', 'mover 1 (Shift: 10)'], ['Ctrl+D', 'duplicar'], ['Delete', 'apagar'], ['Ctrl+Z', 'desfazer'], ['G', 'grade'], ['F', 'ajustar zoom']]
             .map(([k, v]) => el('div', {}, el('dt', { text: k }), el('dd', { text: v }))))));
