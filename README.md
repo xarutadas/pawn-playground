@@ -35,6 +35,12 @@ node tools/sprites.mjs "C:/Games/GTA San Andreas" web/sprites
 
 Dá para passar mais de uma pasta do GTA; quando a mesma textura aparece em mais de uma, fica a de maior resolução.
 
+Os previews de modelo (`TEXT_DRAW_FONT_MODEL_PREVIEW`) mostram o modelo 3D de verdade, com rotação, zoom e cores de veículo: skins na pose parada, veículos, armas e objetos do GTA e do SA-MP. Os modelos ficam em [pawn-playground-assets](https://github.com/xarutadas/pawn-playground-assets) e são baixados só quando aparecem na tela. Para gerar de novo:
+
+```sh
+node tools/models.mjs "C:/Games/GTA San Andreas" ../pawn-playground-assets
+```
+
 ### Depuração sem printf
 
 - **Variáveis ao vivo:** o Inspetor mostra as variáveis globais e as do jogador selecionado (`Logado[playerid]`, `Senha[playerid]`, campos de `enum` como `Conta[playerid][cDinheiro]`), atualizadas a cada ação.
@@ -117,4 +123,4 @@ O código deste projeto está sob a licença MIT.
 
 O compilador e a máquina virtual Pawn são da ITB CompuPhase, com as melhorias da comunidade em [pawn-lang/compiler](https://github.com/pawn-lang/compiler) e [openmultiplayer/compiler](https://github.com/openmultiplayer/compiler), distribuídos sob a licença zLib (veja `web/LICENSE-pawn.txt`).
 
-As texturas em `web/sprites` são do GTA San Andreas (Rockstar Games) e do SA-MP, e pertencem aos seus donos.
+As texturas em `web/sprites` e os modelos do pawn-playground-assets são do GTA San Andreas (Rockstar Games) e do SA-MP, e pertencem aos seus donos.

@@ -405,6 +405,10 @@ assert.ok(s3.removed.includes('Pedro_Lima: $6500 · vida 100 · colete 0 · scor
 assert.ok(s3.added.includes('Pedro_Lima: $5500 · vida 100 · colete 0 · score 0 · seleção de classe'));
 assert.strictEqual(describeStep(steps[2]), 'Ana_Souza digita /pagar Pedro 1500');
 
+const vehCol = await scratch('#include <open.mp>\nnew PlayerText:pv[MAX_PLAYERS];\nmain() {}\npublic OnPlayerConnect(playerid)\n{\n\tpv[playerid] = CreatePlayerTextDraw(playerid, 10.0, 10.0, "_");\n\tPlayerTextDrawFont(playerid, pv[playerid], TEXT_DRAW_FONT_MODEL_PREVIEW);\n\tPlayerTextDrawSetPreviewVehicleColours(playerid, pv[playerid], 3, 1);\n\tPlayerTextDrawShow(playerid, pv[playerid]);\n\tSendClientMessage(playerid, -1, "pronto");\n\treturn 1;\n}\n');
+const vehRun = await runSteps({ amx: vehCol.amx, cwd: vehCol.cwd, steps: [{ type: 'connect', name: 'Ana_Souza' }] });
+assert.ok(vehRun[1].lines.includes('chat para Ana_Souza: pronto'), vehRun[1].lines.join('\n'));
+
 const calls = [];
 const fakeCtx = new Proxy({ measureText: (t) => ({ width: t.length * 5 }), createRadialGradient: () => ({ addColorStop() {} }) }, {
   get: (o, k) => (k in o ? o[k] : (...a) => calls.push(k)),

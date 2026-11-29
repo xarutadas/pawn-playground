@@ -1,3 +1,5 @@
+import { modelPreview, onModels } from './model3d.js';
+
 export const SCREEN_W = 640;
 export const SCREEN_H = 448;
 export const LINE_PER_UNIT = 9;
@@ -33,6 +35,7 @@ export function onSprites(fn) {
 }
 
 const notify = () => sprites.listeners.forEach((fn) => fn());
+onModels(notify);
 
 function loadIndex() {
   if (!canLoad || sprites.loading) return;
@@ -319,6 +322,12 @@ function drawModel(ctx, td, box) {
   ctx.fillRect(x, y, w, h);
   const id = td.model | 0;
   if (id === 19300) return;
+  const m = ctx.getTransform();
+  const shot = modelPreview(td, Math.max(w * Math.hypot(m.a, m.b), h * Math.hypot(m.c, m.d)));
+  if (shot) {
+    ctx.drawImage(shot, x, y, w, h);
+    return;
+  }
   const s = Math.min(w, h) / 2 / Math.max(0.3, td.zoom || 1);
   ctx.save();
   ctx.translate(x + w / 2, y + h / 2);
